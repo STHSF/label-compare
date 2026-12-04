@@ -3,6 +3,8 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { prepareMarkdown } from "@/lib/markdown";
+
 export function MarkdownBody({ text }: { text: string }) {
   if (!text.trim()) {
     return <p className="text-sm text-[#8a8175]">（空）</p>;
@@ -20,7 +22,7 @@ export function MarkdownBody({ text }: { text: string }) {
           ),
         }}
       >
-        {text}
+        {prepareMarkdown(text)}
       </ReactMarkdown>
     </div>
   );

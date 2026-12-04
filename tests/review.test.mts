@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { alignRecords, matchesFilter, summarizePairs } from "../src/lib/align";
 import { parseCsvText } from "../src/lib/parseSheet";
+import { prepareMarkdown } from "../src/lib/markdown";
 import { questionFromRefer } from "../src/lib/text";
 
 const header =
@@ -74,6 +75,15 @@ test("parses summary rows out of the comparison list and aligns by 序号", () =
     searched.map((pair) => pair.id),
     ["1"],
   );
+});
+
+test("restores headings, lists, and tables that were stored on one line", () => {
+  const prepared = prepareMarkdown(
+    "并非单一因素。 ### **1. 稳市政策** 信号提振了情绪： - 半导体放量上涨； - 光模块走强。 ### **分红** | 年度 | 股利 | |---|---:| | 2021年 | `1.60元` |",
+  );
+  assert.match(prepared, /\n\n### \*\*1\. 稳市政策\*\*/);
+  assert.match(prepared, /情绪：\n- 半导体放量上涨/);
+  assert.match(prepared, /走强。\n\n### \*\*分红\*\*\n\n\| 年度 \| 股利 \|\n\|---\|---:\|/);
 });
 
 test("reads an xlsx workbook with the same columns", async () => {

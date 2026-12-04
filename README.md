@@ -11,6 +11,14 @@ npm run dev
 
 浏览器打开 [http://127.0.0.1:47291](http://127.0.0.1:47291)。
 
+静态包（可放到任意静态服务器的网站根目录）：
+
+```bash
+npm run build
+```
+
+构建结果在 `out/`，其中已包含 `data/prod.csv` 与 `data/test.csv`。用静态服务器打开该目录即可，例如 `npx serve out`。
+
 ## 数据
 
 打开页面时会读取：
