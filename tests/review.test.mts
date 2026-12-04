@@ -154,13 +154,20 @@ test("exports only rows a reviewer annotated, with both business conclusions", (
   );
   const pairs = alignRecords(prod.records, testSheet.records);
   const rows = buildAnnotationRows(pairs, {
-    "1": { judgment: "都对", remark: " 两边都能用 " },
-    "2": { judgment: "", remark: "   " },
+    "1": {
+      prodCorrect: "对",
+      testCorrect: "错",
+      better: "生产更好",
+      remark: " 两边都能用 ",
+    },
+    "2": { prodCorrect: "", testCorrect: "", better: "", remark: "   " },
   });
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.序号, "1");
   assert.equal(rows[0]?.问题, "货币基金是什么");
-  assert.equal(rows[0]?.人工判断, "都对");
+  assert.equal(rows[0]?.生产对错, "对");
+  assert.equal(rows[0]?.测试对错, "错");
+  assert.equal(rows[0]?.哪个更好, "生产更好");
   assert.equal(rows[0]?.备注, "两边都能用");
   assert.equal(rows[0]?.生产业务结论, "通过");
   assert.equal(rows[0]?.测试业务结论, "通过");

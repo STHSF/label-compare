@@ -1,6 +1,8 @@
 "use client";
 
-import { JUDGMENTS, type Annotation, type Judgment } from "@/lib/annotations";
+import type { ReactNode } from "react";
+
+import { BETTER, CORRECTNESS, type Annotation, type Better, type Correctness } from "@/lib/annotations";
 
 export function ReviewControls({
   annotation,
@@ -15,34 +17,54 @@ export function ReviewControls({
   onExportCsv: () => void;
   onExportXlsx: () => void;
 }) {
-  function choose(judgment: Judgment) {
-    onPatch({ judgment: annotation.judgment === judgment ? "" : judgment });
+  function chooseCorrect(side: "prodCorrect" | "testCorrect", value: Correctness) {
+    onPatch({ [side]: annotation[side] === value ? "" : value });
+  }
+
+  function chooseBetter(value: Better) {
+    onPatch({ better: annotation.better === value ? "" : value });
   }
 
   return (
     <div className="shrink-0 border-t border-[#e4d9c8] bg-[#fffdf8] px-3 py-3 md:px-5">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-[#1c1915]">人工判断</span>
-          {JUDGMENTS.map((judgment) => {
-            const selected = annotation.judgment === judgment;
-            return (
-              <button
-                key={judgment}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => choose(judgment)}
-                className={`rounded-full border px-3 py-1 text-sm ${
-                  selected
-                    ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
-                    : "border-[#e0d8cc] bg-white text-[#1c1915] hover:bg-[#f7f3ec]"
-                }`}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-sm font-medium text-[#1c1915]">对错</span>
+          <ChoiceGroup label="生产">
+            {CORRECTNESS.map((value) => (
+              <Choice
+                key={`prod-${value}`}
+                selected={annotation.prodCorrect === value}
+                onClick={() => chooseCorrect("prodCorrect", value)}
               >
-                {judgment}
-              </button>
-            );
-          })}
+                {value}
+              </Choice>
+            ))}
+          </ChoiceGroup>
+          <ChoiceGroup label="测试">
+            {CORRECTNESS.map((value) => (
+              <Choice
+                key={`test-${value}`}
+                selected={annotation.testCorrect === value}
+                onClick={() => chooseCorrect("testCorrect", value)}
+              >
+                {value}
+              </Choice>
+            ))}
+          </ChoiceGroup>
           <span className="ml-auto text-xs text-[#8a8175]">已标注 {annotatedCount} 条</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-[#1c1915]">哪个更好</span>
+          {BETTER.map((value) => (
+            <Choice
+              key={value}
+              selected={annotation.better === value}
+              onClick={() => chooseBetter(value)}
+            >
+              {value}
+            </Choice>
+          ))}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
           <label className="min-w-0 flex-1 text-sm text-[#5c564e]">
@@ -76,5 +98,39 @@ export function ReviewControls({
         </div>
       </div>
     </div>
+  );
+}
+
+function ChoiceGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-[#8a8175]">{label}</span>
+      {children}
+    </span>
+  );
+}
+
+function Choice({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1 text-sm ${
+        selected
+          ? "border-[#1e3a5f] bg-[#1e3a5f] text-white"
+          : "border-[#e0d8cc] bg-white text-[#1c1915] hover:bg-[#f7f3ec]"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
