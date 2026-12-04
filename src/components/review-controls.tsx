@@ -29,7 +29,7 @@ export function ReviewControls({
     <div className="shrink-0 border-t border-[#e4d9c8] bg-[#fffdf8] px-3 py-3 md:px-5">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-sm font-medium text-[#1c1915]">对错</span>
+          <span className="text-sm font-medium text-[#1c1915]">准确性判断</span>
           <ChoiceGroup label="生产">
             {CORRECTNESS.map((value) => (
               <Choice
@@ -55,7 +55,7 @@ export function ReviewControls({
           <span className="ml-auto text-xs text-[#8a8175]">已标注 {annotatedCount} 条</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-[#1c1915]">哪个更好</span>
+          <span className="text-sm font-medium text-[#1c1915]">优劣判断</span>
           {BETTER.map((value) => (
             <Choice
               key={value}

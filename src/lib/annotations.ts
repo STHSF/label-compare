@@ -97,9 +97,9 @@ function asBetter(value: unknown): Better | "" {
 export type AnnotationRow = {
   序号: string;
   问题: string;
-  生产对错: string;
-  测试对错: string;
-  哪个更好: string;
+  生产准确性判断: string;
+  测试准确性判断: string;
+  优劣判断: string;
   备注: string;
   生产业务结论: string;
   测试业务结论: string;
@@ -124,9 +124,9 @@ export function buildAnnotationRows(
       return {
         序号: displayId(pair),
         问题: question,
-        生产对错: annotation.prodCorrect,
-        测试对错: annotation.testCorrect,
-        哪个更好: annotation.better,
+        生产准确性判断: annotation.prodCorrect,
+        测试准确性判断: annotation.testCorrect,
+        优劣判断: annotation.better,
         备注: annotation.remark.trim(),
         生产业务结论: pair.left?.businessConclusion ?? "",
         测试业务结论: pair.right?.businessConclusion ?? "",
