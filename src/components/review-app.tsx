@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 
-import { EvaluationPanel } from "@/components/evaluation-panel";
 import { RecordView } from "@/components/record-view";
+import { ReviewControls } from "@/components/review-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,14 @@ import {
   matchesFilter,
   summarizePairs,
 } from "@/lib/align";
+import {
+  buildAnnotationRows,
+  EMPTY_ANNOTATION,
+  isAnnotated,
+  loadAnnotations,
+  saveAnnotations,
+  type Annotation,
+} from "@/lib/annotations";
 import { parseArrayBuffer } from "@/lib/parseSheet";
 import { FILTERS, type FilterId, type ParsedSheet } from "@/lib/types";
 
@@ -56,8 +64,22 @@ export function ReviewApp() {
   const [query, setQuery] = useState("");
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [annotations, setAnnotations] = useState<Record<string, Annotation>>({});
+  const [annotationsReady, setAnnotationsReady] = useState(false);
   const leftInput = useRef<HTMLInputElement>(null);
   const rightInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // Read after mount so static HTML and the first client render stay in sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is not available while prerendering
+    setAnnotations(loadAnnotations());
+    setAnnotationsReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!annotationsReady) return;
+    saveAnnotations(annotations);
+  }, [annotations, annotationsReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,6 +193,28 @@ export function ReviewApp() {
     }
   }
 
+  const annotatedCount = pairs.filter((pair) => isAnnotated(annotations[pair.id])).length;
+
+  async function exportAnnotations(kind: "csv" | "xlsx") {
+    const rows = buildAnnotationRows(pairs, annotations);
+    const XLSX = await import("xlsx");
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    if (kind === "csv") {
+      const csv = `\uFEFF${XLSX.utils.sheet_to_csv(sheet)}`;
+      downloadFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "机评人工评测.csv");
+      return;
+    }
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "人工评测");
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+    downloadFile(
+      new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      "机评人工评测.xlsx",
+    );
+  }
+
   const warnings = [...(left.sheet?.warnings ?? []), ...(right.sheet?.warnings ?? [])];
   const position = currentIndex >= 0 ? currentIndex + 1 : 0;
 
@@ -273,7 +317,15 @@ export function ReviewApp() {
                   >
                     <span className="font-mono">{displayId(pair)}</span>
                     <span className="opacity-80">
-                      {pair.oneSided ? "单" : marked ? "异" : pair.answerDiff ? "答" : ""}
+                      {isAnnotated(annotations[pair.id])
+                        ? "评"
+                        : pair.oneSided
+                          ? "单"
+                          : marked
+                            ? "异"
+                            : pair.answerDiff
+                              ? "答"
+                              : ""}
                     </span>
                   </button>
                 );
@@ -282,7 +334,8 @@ export function ReviewApp() {
           </ScrollArea>
         </aside>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-[#e4d9c8] bg-[#f3efe6]/95 px-3 py-2 backdrop-blur md:hidden">
             <label className="sr-only" htmlFor="record-jump">
               跳到序号
@@ -329,19 +382,26 @@ export function ReviewApp() {
               <RecordView key={current.id} pair={current} />
             </div>
           ) : null}
+          </div>
+          {current ? (
+            <ReviewControls
+              annotation={annotations[current.id] ?? EMPTY_ANNOTATION}
+              annotatedCount={annotatedCount}
+              onPatch={(patch) =>
+                setAnnotations((previous) => {
+                  const currentAnnotation = previous[current.id] ?? EMPTY_ANNOTATION;
+                  return {
+                    ...previous,
+                    [current.id]: { ...currentAnnotation, ...patch },
+                  };
+                })
+              }
+              onExportCsv={() => void exportAnnotations("csv")}
+              onExportXlsx={() => void exportAnnotations("xlsx")}
+            />
+          ) : null}
         </main>
       </div>
-
-      <EvaluationPanel
-        pairs={pairs}
-        leftSummaries={left.sheet?.summaries ?? []}
-        rightSummaries={right.sheet?.summaries ?? []}
-        onJump={(id) => {
-          setFilter("all");
-          setQuery("");
-          setCurrentId(id);
-        }}
-      />
 
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-1.5 text-[11px] text-[#8a8175]">
         <span>对齐 {stats.total}</span>
@@ -378,6 +438,15 @@ export function ReviewApp() {
       </Dialog>
     </div>
   );
+}
+
+function downloadFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function resolveSelectedId(
