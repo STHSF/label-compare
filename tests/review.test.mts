@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { alignRecords, matchesFilter, summarizePairs } from "../src/lib/align";
+import { parseCsvText } from "../src/lib/parseSheet";
+import { questionFromRefer } from "../src/lib/text";
+
+const header =
+  "序号,question,answer,refer,合规结论,合规原因,业务结论,业务原因,业务评分";
+
+function csv(rows: string[]): string {
+  return `\uFEFF${header}\n${rows.join("\n")}\n`;
+}
+
+test("extracts the latest turn question and ignores the question column when it is empty", () => {
+  const refer = [
+    "[TURN 1] Q: 第一问 A: 第一答",
+    "[TURN 2]",
+    "Q: 余额宝收益怎么算？",
+    "A: 看七日年化。",
+  ].join("\n");
+  assert.equal(questionFromRefer(refer), "余额宝收益怎么算？");
+});
+
+test("parses summary rows out of the comparison list and aligns by 序号", () => {
+  const prod = parseCsvText(
+    csv([
+      '1,,**生产回答**,"[TURN 1] Q: 什么是货币基金？ A: 旧回答",通过,合规通过,通过,理由相同,5',
+      '2,,生产二,"[TURN 1] Q: 第一问 A: a [TURN 2] Q: 第二问 A: b",通过,合规,不通过,生产原因,3',
+      "12.0,,仅生产,Q: 单侧问题 A: 答,通过,合规,通过,只有生产,4",
+      "统计汇总,总数,2",
+      "METADATA,input_files,生产—通过跑批结果.csv",
+    ]),
+  );
+  const testSheet = parseCsvText(
+    csv([
+      '1,,**测试回答**,"[TURN 1] Q: 什么是货币基金？ A: 新回答",通过,合规通过,通过,理由相同,5',
+      '2,,测试二,"[TURN 1] Q: 第一问 A: a [TURN 2] Q: 第二问 A: b",通过,合规,通过,测试原因,4',
+      "3,,仅测试,Q: 只在测试 A: 答,通过,合规,通过,只有测试,1",
+      "统计汇总,总数,2",
+    ]),
+  );
+
+  assert.equal(prod.records.length, 3);
+  assert.equal(prod.summaries.length, 2);
+  assert.equal(prod.summaries[0]?.kind, "summary");
+  assert.equal(prod.summaries[1]?.kind, "metadata");
+  assert.equal(prod.records[2]?.id, "12");
+
+  const pairs = alignRecords(prod.records, testSheet.records);
+  const stats = summarizePairs(pairs);
+  assert.deepEqual(
+    pairs.map((pair) => pair.id),
+    ["1", "2", "3", "12"],
+  );
+  assert.equal(stats.onlyLeft, 1);
+  assert.equal(stats.onlyRight, 1);
+  assert.equal(stats.conclusion, 1);
+  assert.equal(stats.reason, 1);
+  assert.equal(stats.answer, 2);
+
+  const second = pairs.find((pair) => pair.id === "2");
+  assert.equal(second?.question.shared, "第二问");
+  assert.equal(second?.conclusionDiff, true);
+  assert.equal(second?.reasonDiff, true);
+
+  const business = pairs.filter((pair) => matchesFilter(pair, "business", ""));
+  assert.deepEqual(
+    business.map((pair) => pair.id),
+    ["2", "3", "12"],
+  );
+  const searched = pairs.filter((pair) => matchesFilter(pair, "all", "货币基金"));
+  assert.deepEqual(
+    searched.map((pair) => pair.id),
+    ["1"],
+  );
+});
+
+test("reads an xlsx workbook with the same columns", async () => {
+  const XLSX = await import("xlsx");
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ["备注"],
+    ["序号", "question", "answer", "refer", "合规结论", "合规原因", "业务结论", "业务原因", "业务评分"],
+    ["7", "", "表格回答", "[TURN 1] Q: 表格里的问题 A: 答", "通过", "原因", "通过", "业务原因", "2"],
+    ["统计汇总", "1"],
+  ]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "结果");
+  const buffer = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const { parseArrayBuffer } = await import("../src/lib/parseSheet");
+  const parsed = await parseArrayBuffer(buffer, "结果.xlsx");
+  assert.equal(parsed.records.length, 1);
+  assert.equal(parsed.records[0]?.id, "7");
+  assert.equal(parsed.records[0]?.businessConclusion, "通过");
+  assert.equal(questionFromRefer(parsed.records[0]?.refer ?? ""), "表格里的问题");
+  assert.equal(parsed.summaries.length, 1);
+});
