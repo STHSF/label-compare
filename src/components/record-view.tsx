@@ -27,13 +27,13 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <ColumnHead
           tone="prod"
-          title="生产"
+          title="版本一"
           record={pair.left}
           missing={pair.oneSided === "right"}
         />
         <ColumnHead
           tone="test"
-          title="测试"
+          title="版本二"
           record={pair.right}
           missing={pair.oneSided === "left"}
         />

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { alignRecords, matchesFilter, summarizePairs } from "../src/lib/align";
+import { alignRecords, matchesFilter, matchesReview, summarizePairs } from "../src/lib/align";
 import { buildAnnotationRows } from "../src/lib/annotations";
 import { parseCsvText } from "../src/lib/parseSheet";
 import { prepareMarkdown } from "../src/lib/markdown";
@@ -137,6 +137,12 @@ test("filters production and test by whether the business conclusion is 通过",
     pairs.filter((pair) => matchesFilter(pair, "testFail", "")).map((pair) => pair.id),
     ["4"],
   );
+  assert.deepEqual(
+    pairs
+      .filter((pair) => matchesReview(pair, "conclusion", "fail", "pass", ""))
+      .map((pair) => pair.id),
+    ["2"],
+  );
 });
 
 test("exports only rows a reviewer annotated, with both business conclusions", () => {
@@ -157,7 +163,7 @@ test("exports only rows a reviewer annotated, with both business conclusions", (
     "1": {
       prodCorrect: "对",
       testCorrect: "错",
-      better: "生产更好",
+      better: "版本一更好",
       remark: " 两边都能用 ",
     },
     "2": { prodCorrect: "", testCorrect: "", better: "", remark: "   " },
@@ -165,12 +171,12 @@ test("exports only rows a reviewer annotated, with both business conclusions", (
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.序号, "1");
   assert.equal(rows[0]?.问题, "货币基金是什么");
-  assert.equal(rows[0]?.生产准确性判断, "对");
-  assert.equal(rows[0]?.测试准确性判断, "错");
-  assert.equal(rows[0]?.优劣判断, "生产更好");
+  assert.equal(rows[0]?.版本一准确性判断, "对");
+  assert.equal(rows[0]?.版本二准确性判断, "错");
+  assert.equal(rows[0]?.优劣判断, "版本一更好");
   assert.equal(rows[0]?.备注, "两边都能用");
-  assert.equal(rows[0]?.生产业务结论, "通过");
-  assert.equal(rows[0]?.测试业务结论, "通过");
+  assert.equal(rows[0]?.版本一业务结论, "通过");
+  assert.equal(rows[0]?.版本二业务结论, "通过");
 });
 
 test("restores headings, lists, and tables that were stored on one line", () => {

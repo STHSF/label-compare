@@ -1,4 +1,4 @@
-import type { AlignedPair, FilterId, SideRecord } from "./types";
+import type { AlignedPair, DiffFilter, FilterId, SideRecord, VerdictFilter } from "./types";
 import { compareIds, resolveQuestion, sameText } from "./text";
 
 export function alignRecords(
@@ -44,12 +44,42 @@ export function alignRecords(
   });
 }
 
+export function matchesReview(
+  pair: AlignedPair,
+  diff: DiffFilter,
+  prod: VerdictFilter,
+  test: VerdictFilter,
+  query: string,
+): boolean {
+  if (!matchesQuery(pair, query)) return false;
+  if (!matchesDiff(pair, diff)) return false;
+  if (prod === "pass" && !passed(pair.left?.businessConclusion)) return false;
+  if (prod === "fail" && !failed(pair.left?.businessConclusion)) return false;
+  if (test === "pass" && !passed(pair.right?.businessConclusion)) return false;
+  if (test === "fail" && !failed(pair.right?.businessConclusion)) return false;
+  return true;
+}
+
 export function matchesFilter(
   pair: AlignedPair,
   filter: FilterId,
   query: string,
 ): boolean {
-  if (!matchesQuery(pair, query)) return false;
+  switch (filter) {
+    case "prodPass":
+      return matchesReview(pair, "all", "pass", "all", query);
+    case "prodFail":
+      return matchesReview(pair, "all", "fail", "all", query);
+    case "testPass":
+      return matchesReview(pair, "all", "all", "pass", query);
+    case "testFail":
+      return matchesReview(pair, "all", "all", "fail", query);
+    default:
+      return matchesReview(pair, filter, "all", "all", query);
+  }
+}
+
+function matchesDiff(pair: AlignedPair, filter: DiffFilter): boolean {
   switch (filter) {
     case "all":
       return true;
@@ -63,14 +93,6 @@ export function matchesFilter(
       return pair.answerDiff;
     case "oneSided":
       return pair.oneSided != null;
-    case "prodPass":
-      return passed(pair.left?.businessConclusion);
-    case "prodFail":
-      return failed(pair.left?.businessConclusion);
-    case "testPass":
-      return passed(pair.right?.businessConclusion);
-    case "testFail":
-      return failed(pair.right?.businessConclusion);
   }
 }
 

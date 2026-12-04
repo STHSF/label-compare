@@ -30,7 +30,7 @@ export function ReviewControls({
       <div className="mx-auto flex max-w-[1400px] flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="text-sm font-medium text-[#1c1915]">准确性判断</span>
-          <ChoiceGroup label="生产">
+          <ChoiceGroup label="版本一">
             {CORRECTNESS.map((value) => (
               <Choice
                 key={`prod-${value}`}
@@ -41,7 +41,7 @@ export function ReviewControls({
               </Choice>
             ))}
           </ChoiceGroup>
-          <ChoiceGroup label="测试">
+          <ChoiceGroup label="版本二">
             {CORRECTNESS.map((value) => (
               <Choice
                 key={`test-${value}`}

@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "机评对照",
-  description: "金融问答助手的生产与测试机评结果左右对照",
+  description: "金融问答助手的版本一与版本二机评结果左右对照",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

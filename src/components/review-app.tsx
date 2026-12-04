@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   alignRecords,
   displayId,
-  matchesFilter,
+  matchesReview,
   summarizePairs,
 } from "@/lib/align";
 import {
@@ -32,7 +32,7 @@ import {
   type Annotation,
 } from "@/lib/annotations";
 import { parseArrayBuffer } from "@/lib/parseSheet";
-import { FILTERS, type FilterId, type ParsedSheet } from "@/lib/types";
+import { DIFF_FILTERS, VERDICT_FILTERS, type DiffFilter, type ParsedSheet, type VerdictFilter } from "@/lib/types";
 
 type SideName = "left" | "right";
 
@@ -60,7 +60,9 @@ export function ReviewApp() {
   });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<SideName | null>(null);
-  const [filter, setFilter] = useState<FilterId>("all");
+  const [diffFilter, setDiffFilter] = useState<DiffFilter>("all");
+  const [prodVerdict, setProdVerdict] = useState<VerdictFilter>("all");
+  const [testVerdict, setTestVerdict] = useState<VerdictFilter>("all");
   const [query, setQuery] = useState("");
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -109,8 +111,8 @@ export function ReviewApp() {
   );
   const stats = useMemo(() => summarizePairs(pairs), [pairs]);
   const filtered = useMemo(
-    () => pairs.filter((pair) => matchesFilter(pair, filter, query)),
-    [pairs, filter, query],
+    () => pairs.filter((pair) => matchesReview(pair, diffFilter, prodVerdict, testVerdict, query)),
+    [pairs, diffFilter, prodVerdict, testVerdict, query],
   );
   const selectedId = resolveSelectedId(filtered, currentId);
   const currentIndex = filtered.findIndex((pair) => pair.id === selectedId);
@@ -139,7 +141,9 @@ export function ReviewApp() {
       for (let index = start + direction; index >= 0 && index < pairs.length; index += direction) {
         const pair = pairs[index];
         if (pair.conclusionDiff || pair.reasonDiff || pair.oneSided) {
-          setFilter("business");
+          setDiffFilter("business");
+          setProdVerdict("all");
+          setTestVerdict("all");
           setCurrentId(pair.id);
           return;
         }
@@ -183,7 +187,9 @@ export function ReviewApp() {
       const next = { filename: file.name, sheet, error: null };
       if (side === "left") setLeft(next);
       else setRight(next);
-      setFilter("all");
+      setDiffFilter("all");
+      setProdVerdict("all");
+      setTestVerdict("all");
       setQuery("");
       setCurrentId(sheet.records[0]?.id ?? null);
       setAnnotations({});
@@ -234,10 +240,10 @@ export function ReviewApp() {
         <div className="flex flex-wrap items-center gap-3 px-3 py-3 md:px-5">
           <div className="mr-auto min-w-48">
             <h1 className="text-lg font-semibold tracking-tight">机评对照</h1>
-            <p className="text-xs text-[#8a8175]">金融问答助手 · 生产在左，测试在右</p>
+            <p className="text-xs text-[#8a8175]">金融问答助手 · 版本一在左，版本二在右</p>
           </div>
           <FileSlot
-            label="生产"
+            label="版本一"
             tone="prod"
             state={left}
             busy={busy === "left"}
@@ -245,7 +251,7 @@ export function ReviewApp() {
             onPick={(file) => void onFile("left", file)}
           />
           <FileSlot
-            label="测试"
+            label="版本二"
             tone="test"
             state={right}
             busy={busy === "right"}
@@ -254,18 +260,33 @@ export function ReviewApp() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 md:px-5">
-          {FILTERS.map((item) => (
-            <Button
-              key={item.id}
-              size="sm"
-              variant={filter === item.id ? "default" : "outline"}
-              onClick={() => setFilter(item.id)}
-              title={item.hint}
-            >
-              {item.label}
-              <span className="opacity-70">{countFor(item.id, stats)}</span>
-            </Button>
-          ))}
+          <FilterSelect
+            label="差异类型"
+            value={diffFilter}
+            onChange={(value) => setDiffFilter(value as DiffFilter)}
+            options={DIFF_FILTERS.map((item) => ({
+              id: item.id,
+              label: `${item.label} ${diffCount(item.id, stats)}`,
+            }))}
+          />
+          <FilterSelect
+            label="版本一结论"
+            value={prodVerdict}
+            onChange={(value) => setProdVerdict(value as VerdictFilter)}
+            options={VERDICT_FILTERS.map((item) => ({
+              id: item.id,
+              label: `${item.label} ${verdictCount("prod", item.id, stats)}`,
+            }))}
+          />
+          <FilterSelect
+            label="版本二结论"
+            value={testVerdict}
+            onChange={(value) => setTestVerdict(value as VerdictFilter)}
+            options={VERDICT_FILTERS.map((item) => ({
+              id: item.id,
+              label: `${item.label} ${verdictCount("test", item.id, stats)}`,
+            }))}
+          />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -367,7 +388,7 @@ export function ReviewApp() {
           </div>
 
           {loading ? (
-            <StatusPanel title="正在载入预置的生产与测试结果" body="左右两侧会按序号对齐。" />
+            <StatusPanel title="正在载入预置的版本一与版本二结果" body="左右两侧会按序号对齐。" />
           ) : !left.sheet && !right.sheet ? (
             <StatusPanel
               title="还没有可对照的结果"
@@ -416,8 +437,8 @@ export function ReviewApp() {
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-1.5 text-[11px] text-[#8a8175]">
         <span>对齐 {stats.total}</span>
         <Separator orientation="vertical" className="hidden h-3 sm:block" />
-        <span>仅生产 {stats.onlyLeft}</span>
-        <span>仅测试 {stats.onlyRight}</span>
+        <span>仅版本一 {stats.onlyLeft}</span>
+        <span>仅版本二 {stats.onlyRight}</span>
         <span>结论不同 {stats.conclusion}</span>
         <span>原因不同 {stats.reason}</span>
         <span>答案不同 {stats.answer}</span>
@@ -435,15 +456,15 @@ export function ReviewApp() {
           <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
             <Stat label="对齐序号" value={stats.total} />
             <Stat label="两侧都有" value={stats.both} />
-            <Stat label="仅生产" value={stats.onlyLeft} />
-            <Stat label="仅测试" value={stats.onlyRight} />
+            <Stat label="仅版本一" value={stats.onlyLeft} />
+            <Stat label="仅版本二" value={stats.onlyRight} />
             <Stat label="结论不同" value={stats.conclusion} />
             <Stat label="原因不同" value={stats.reason} />
             <Stat label="答案不同" value={stats.answer} />
             <Stat label="业务差异" value={stats.business} />
           </div>
-          <SummaryTable title="生产" state={left} />
-          <SummaryTable title="测试" state={right} />
+          <SummaryTable title="版本一" state={left} />
+          <SummaryTable title="版本二" state={right} />
         </DialogContent>
       </Dialog>
     </div>
@@ -472,7 +493,7 @@ function resolveSelectedId(
   return filtered[0].id;
 }
 
-function countFor(filter: FilterId, stats: ReturnType<typeof summarizePairs>): number {
+function diffCount(filter: DiffFilter, stats: ReturnType<typeof summarizePairs>): number {
   switch (filter) {
     case "all":
       return stats.total;
@@ -486,15 +507,47 @@ function countFor(filter: FilterId, stats: ReturnType<typeof summarizePairs>): n
       return stats.answer;
     case "oneSided":
       return stats.oneSided;
-    case "prodPass":
-      return stats.prodPass;
-    case "prodFail":
-      return stats.prodFail;
-    case "testPass":
-      return stats.testPass;
-    case "testFail":
-      return stats.testFail;
   }
+}
+
+function verdictCount(
+  side: "prod" | "test",
+  filter: VerdictFilter,
+  stats: ReturnType<typeof summarizePairs>,
+): number {
+  if (filter === "all") return stats.total;
+  if (side === "prod") return filter === "pass" ? stats.prodPass : stats.prodFail;
+  return filter === "pass" ? stats.testPass : stats.testFail;
+}
+
+function FilterSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { id: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-[#6d665c]">
+      {label}
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-8 rounded-lg border border-[#e0d8cc] bg-white px-2 text-sm text-[#1c1915]"
+        aria-label={label}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 async function loadPreset(side: SideName): Promise<SideState> {

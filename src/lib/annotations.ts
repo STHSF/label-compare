@@ -3,7 +3,7 @@ import { compareIds } from "./text";
 import type { AlignedPair } from "./types";
 
 export const CORRECTNESS = ["对", "错"] as const;
-export const BETTER = ["生产更好", "测试更好", "一样"] as const;
+export const BETTER = ["版本一更好", "版本二更好", "一样"] as const;
 
 export type Correctness = (typeof CORRECTNESS)[number];
 export type Better = (typeof BETTER)[number];
@@ -80,8 +80,10 @@ function normalizeAnnotation(value: unknown): Annotation {
   } else if (legacy === "都不好") {
     annotation.prodCorrect = "错";
     annotation.testCorrect = "错";
-  } else if (legacy === "生产更好" || legacy === "测试更好") {
-    annotation.better = legacy;
+  } else if (legacy === "生产更好" || legacy === "版本一更好") {
+    annotation.better = "版本一更好";
+  } else if (legacy === "测试更好" || legacy === "版本二更好") {
+    annotation.better = "版本二更好";
   }
   return annotation;
 }
@@ -91,24 +93,26 @@ function asCorrectness(value: unknown): Correctness | "" {
 }
 
 function asBetter(value: unknown): Better | "" {
-  return value === "生产更好" || value === "测试更好" || value === "一样" ? value : "";
+  if (value === "生产更好" || value === "版本一更好") return "版本一更好";
+  if (value === "测试更好" || value === "版本二更好") return "版本二更好";
+  return value === "一样" ? value : "";
 }
 
 export type AnnotationRow = {
   序号: string;
   问题: string;
-  生产准确性判断: string;
-  测试准确性判断: string;
+  版本一准确性判断: string;
+  版本二准确性判断: string;
   优劣判断: string;
   备注: string;
-  生产业务结论: string;
-  测试业务结论: string;
-  生产业务原因: string;
-  测试业务原因: string;
-  生产业务评分: string;
-  测试业务评分: string;
-  生产合规结论: string;
-  测试合规结论: string;
+  版本一业务结论: string;
+  版本二业务结论: string;
+  版本一业务原因: string;
+  版本二业务原因: string;
+  版本一业务评分: string;
+  版本二业务评分: string;
+  版本一合规结论: string;
+  版本二合规结论: string;
 };
 
 export function buildAnnotationRows(
@@ -124,18 +128,18 @@ export function buildAnnotationRows(
       return {
         序号: displayId(pair),
         问题: question,
-        生产准确性判断: annotation.prodCorrect,
-        测试准确性判断: annotation.testCorrect,
+        版本一准确性判断: annotation.prodCorrect,
+        版本二准确性判断: annotation.testCorrect,
         优劣判断: annotation.better,
         备注: annotation.remark.trim(),
-        生产业务结论: pair.left?.businessConclusion ?? "",
-        测试业务结论: pair.right?.businessConclusion ?? "",
-        生产业务原因: pair.left?.businessReason ?? "",
-        测试业务原因: pair.right?.businessReason ?? "",
-        生产业务评分: pair.left?.businessScore ?? "",
-        测试业务评分: pair.right?.businessScore ?? "",
-        生产合规结论: pair.left?.complianceConclusion ?? "",
-        测试合规结论: pair.right?.complianceConclusion ?? "",
+        版本一业务结论: pair.left?.businessConclusion ?? "",
+        版本二业务结论: pair.right?.businessConclusion ?? "",
+        版本一业务原因: pair.left?.businessReason ?? "",
+        版本二业务原因: pair.right?.businessReason ?? "",
+        版本一业务评分: pair.left?.businessScore ?? "",
+        版本二业务评分: pair.right?.businessScore ?? "",
+        版本一合规结论: pair.left?.complianceConclusion ?? "",
+        版本二合规结论: pair.right?.complianceConclusion ?? "",
       };
     });
 }
