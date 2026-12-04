@@ -103,7 +103,7 @@ export type AnnotationRow = {
   问题: string;
   版本一准确性判断: string;
   版本二准确性判断: string;
-  优劣判断: string;
+  优劣对比: string;
   备注: string;
   版本一业务结论: string;
   版本二业务结论: string;
@@ -130,7 +130,7 @@ export function buildAnnotationRows(
         问题: question,
         版本一准确性判断: annotation.prodCorrect,
         版本二准确性判断: annotation.testCorrect,
-        优劣判断: annotation.better,
+        优劣对比: annotation.better,
         备注: annotation.remark.trim(),
         版本一业务结论: pair.left?.businessConclusion ?? "",
         版本二业务结论: pair.right?.businessConclusion ?? "",

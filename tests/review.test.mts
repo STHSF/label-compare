@@ -173,7 +173,7 @@ test("exports only rows a reviewer annotated, with both business conclusions", (
   assert.equal(rows[0]?.问题, "货币基金是什么");
   assert.equal(rows[0]?.版本一准确性判断, "对");
   assert.equal(rows[0]?.版本二准确性判断, "错");
-  assert.equal(rows[0]?.优劣判断, "版本一更好");
+  assert.equal(rows[0]?.优劣对比, "版本一更好");
   assert.equal(rows[0]?.备注, "两边都能用");
   assert.equal(rows[0]?.版本一业务结论, "通过");
   assert.equal(rows[0]?.版本二业务结论, "通过");

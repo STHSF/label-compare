@@ -55,7 +55,7 @@ export function ReviewControls({
           <span className="ml-auto text-xs text-[#8a8175]">已标注 {annotatedCount} 条</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-[#1c1915]">优劣判断</span>
+          <span className="text-sm font-medium text-[#1c1915]">优劣对比</span>
           {BETTER.map((value) => (
             <Choice
               key={value}
