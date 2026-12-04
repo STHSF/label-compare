@@ -435,7 +435,7 @@ export function ReviewApp() {
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-1.5 text-[11px] text-[#8a8175]">
-        <span>对齐 {stats.total}</span>
+        <span>列表 {filtered.length}</span>
         <Separator orientation="vertical" className="hidden h-3 sm:block" />
         <span>仅版本一 {stats.onlyLeft}</span>
         <span>仅版本二 {stats.onlyRight}</span>
