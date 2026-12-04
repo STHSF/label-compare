@@ -5,7 +5,9 @@ import { useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MarkdownBody } from "@/components/markdown-body";
+import { ReferView } from "@/components/refer-view";
 import { displayId } from "@/lib/align";
+import { parseRefer } from "@/lib/refer";
 import { clauseDiff, type DiffPiece } from "@/lib/text";
 import type { AlignedPair, SideRecord } from "@/lib/types";
 
@@ -74,23 +76,15 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
         <LongBlock
           label="参考"
           diff={pair.referDiff}
-          collapsible={isLong(pair.left?.refer) || isLong(pair.right?.refer)}
+          collapsible={referNeedsClip(pair.left?.refer) || referNeedsClip(pair.right?.refer)}
           open={referOpen}
           onToggle={() => setReferOpen((open) => !open)}
           openLabel="展开参考"
           closeLabel="收起参考"
           left={pair.left}
           right={pair.right}
-          meta={(record) =>
-            record.refer
-              ? `${record.refer.length.toLocaleString("zh-CN")} 字`
-              : "空"
-          }
-          render={(record) => (
-            <p className="whitespace-pre-wrap text-sm leading-6 text-[#3f3a33]">
-              {record.refer || "（空）"}
-            </p>
-          )}
+          meta={(record) => referMeta(record.refer)}
+          render={(record) => <ReferView text={record.refer} />}
         />
       </div>
       <ComplianceBlock pair={pair} reasonPieces={complianceReasonDiff} />
@@ -288,6 +282,21 @@ function DiffText({ text, pieces }: { text: string; pieces?: DiffPiece[] }) {
 
 function isLong(text: string | undefined): boolean {
   return (text?.length ?? 0) > 280 || (text?.split("\n").length ?? 0) > 8;
+}
+
+function referNeedsClip(text: string | undefined): boolean {
+  if (!text) return false;
+  return parseRefer(text).sections.length === 0 && isLong(text);
+}
+
+function referMeta(text: string): string {
+  if (!text.trim()) return "空";
+  const parsed = parseRefer(text);
+  if (!parsed.sections.length) return `${text.length.toLocaleString("zh-CN")} 字`;
+  const refCount = parsed.references.length;
+  return refCount
+    ? `${parsed.sections.length} 段 · 参考 ${refCount} 条`
+    : `${parsed.sections.length} 段`;
 }
 
 function LongBlock({

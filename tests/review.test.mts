@@ -4,6 +4,7 @@ import test from "node:test";
 import { alignRecords, matchesFilter, summarizePairs } from "../src/lib/align";
 import { parseCsvText } from "../src/lib/parseSheet";
 import { prepareMarkdown } from "../src/lib/markdown";
+import { parseRefer } from "../src/lib/refer";
 import { questionFromRefer } from "../src/lib/text";
 
 const header =
@@ -12,6 +13,32 @@ const header =
 function csv(rows: string[]): string {
   return `\uFEFF${header}\n${rows.join("\n")}\n`;
 }
+
+test("reads the current question from START_QUESTION rather than the last history turn", () => {
+  const refer = [
+    "[START_HISTORY] [TURN 5] 提问时间：2026-11-27 11:05:13 Q: 好的 A: 好的。 [END_HISTORY]",
+    "[START_QUESTION] # *用户原始问题*： 今天股票为什么大涨 [END_QUESTION]",
+  ].join(" ");
+  assert.equal(questionFromRefer(refer), "今天股票为什么大涨");
+});
+
+test("structures history turns and reference items", () => {
+  const refer = [
+    "[START_HISTORY] # *历史对话*： [TURN 1] 提问时间：2026-11-12 06:50:50 Q: 优彩资源怎么看 A: 短线修复。 [END_HISTORY]",
+    "[START_REFERENCE] # *参考内容*： index:1 title：全线大爆发 content： 来源：e公司 发布时间：2026-11-27 16:33:33 正文1： 第一段 正文2： 第二段 index:2 title：另一篇 content： 没有来源 [END_REFERENCE]",
+  ].join(" --- ");
+  const parsed = parseRefer(refer);
+  assert.equal(parsed.history.length, 1);
+  assert.equal(parsed.history[0]?.question, "优彩资源怎么看");
+  assert.equal(parsed.references.length, 2);
+  assert.equal(parsed.references[0]?.title, "全线大爆发");
+  assert.equal(parsed.references[0]?.source, "e公司");
+  assert.deepEqual(
+    parsed.references[0]?.parts.map((part) => part.label),
+    ["正文1", "正文2"],
+  );
+  assert.equal(parsed.references[1]?.title, "另一篇");
+});
 
 test("extracts the latest turn question and ignores the question column when it is empty", () => {
   const refer = [

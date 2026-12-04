@@ -31,12 +31,26 @@ export function sameText(a: string, b: string): boolean {
 export function extractQuestion(
   questionField: string,
   refer: string,
-): { text: string; source: "column" | "refer" | "none" } {
+): { text: string; source: "column" | "marker" | "turn" | "none" } {
+  const marked = questionBetweenMarkers(refer);
+  if (marked) return { text: marked, source: "marker" };
   const fromColumn = questionField.trim();
   if (fromColumn) return { text: fromColumn, source: "column" };
-  const fromRefer = questionFromRefer(refer);
-  if (fromRefer) return { text: fromRefer, source: "refer" };
+  const fromTurn = questionFromTurns(refer);
+  if (fromTurn) return { text: fromTurn, source: "turn" };
   return { text: "", source: "none" };
+}
+
+const MARKED_QUESTION_RE = /\[START_QUESTION\]([\s\S]*?)\[END_QUESTION\]/;
+
+function questionBetweenMarkers(refer: string): string {
+  const match = refer.match(MARKED_QUESTION_RE);
+  if (!match) return "";
+  return tidyQuestion(stripSectionHeading(match[1] ?? ""));
+}
+
+export function stripSectionHeading(body: string): string {
+  return body.replace(/^\s*#?\s*\*[^*]+\*\s*[:：]\s*/, "").trim();
 }
 
 const TURN_RE = /\[TURN\s*(\d+)\s*\]/gi;
@@ -44,6 +58,10 @@ const QUESTION_RE =
   /(?<![A-Za-z])Q\s*[:：]\s*([\s\S]*?)(?=\s+A\s*[:：]|(?<![A-Za-z])Q\s*[:：]|\[TURN\s*\d+\s*\]|$)/gi;
 
 export function questionFromRefer(refer: string): string {
+  return questionBetweenMarkers(refer) || questionFromTurns(refer);
+}
+
+function questionFromTurns(refer: string): string {
   if (!refer.trim()) return "";
   const turns = splitTurns(refer);
   const scope = turns.length ? turns[turns.length - 1].body : refer;
@@ -95,13 +113,11 @@ export function resolveQuestion(
     rightQuestion.text &&
     sameText(leftQuestion.text, rightQuestion.text)
   ) {
-    const fromColumn =
-      leftQuestion.source === "column" || rightQuestion.source === "column";
     return {
       shared: leftQuestion.text,
       left: leftQuestion.text,
       right: rightQuestion.text,
-      note: fromColumn ? "来自 question 列" : "从参考记录的最近一轮提问提取",
+      note: noteFor(leftQuestion.source, rightQuestion.source),
     };
   }
 
@@ -120,7 +136,7 @@ export function resolveQuestion(
       shared: null,
       left: "",
       right: "",
-      note: "question 列为空，参考记录里也没有可识别的 Q",
+      note: "没有找到 START_QUESTION，question 列也为空",
     };
   }
 
@@ -129,8 +145,16 @@ export function resolveQuestion(
     shared: only,
     left: leftQuestion.text,
     right: rightQuestion.text,
-    note: source === "column" ? "来自 question 列" : "从参考记录的最近一轮提问提取",
+    note: noteFor(source),
   };
+}
+
+function noteFor(
+  ...sources: Array<"column" | "marker" | "turn" | "none">
+): string {
+  if (sources.includes("marker")) return "从 START_QUESTION 提取";
+  if (sources.includes("column")) return "来自 question 列";
+  return "从参考记录的最近一轮提问提取";
 }
 
 export type DiffPiece = { type: "same" | "diff"; text: string };
