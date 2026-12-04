@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { alignRecords, matchesFilter, summarizePairs } from "../src/lib/align";
+import { buildEvaluation } from "../src/lib/evaluation";
 import { parseCsvText } from "../src/lib/parseSheet";
 import { prepareMarkdown } from "../src/lib/markdown";
 import { parseRefer } from "../src/lib/refer";
@@ -102,6 +103,32 @@ test("parses summary rows out of the comparison list and aligns by 序号", () =
     searched.map((pair) => pair.id),
     ["1"],
   );
+});
+
+test("summarizes conclusion changes and score direction from aligned records", () => {
+  const prod = parseCsvText(
+    csv([
+      "1,,a,refer,通过,合规,通过,原因,5",
+      "2,,a,refer,通过,合规,答非所问,原因,4",
+      "3,,a,refer,通过,合规,通过,原因,3",
+    ]),
+  );
+  const testSheet = parseCsvText(
+    csv([
+      "1,,b,refer,通过,合规,答非所问,原因,4",
+      "2,,b,refer,通过,合规,通过,原因,5",
+      "3,,b,refer,通过,合规,通过,原因,3",
+    ]),
+  );
+  const report = buildEvaluation(alignRecords(prod.records, testSheet.records));
+  assert.equal(report.conclusionDiff, 2);
+  assert.equal(report.scoreHigher, 1);
+  assert.equal(report.scoreLower, 1);
+  assert.equal(report.scoreSame, 1);
+  assert.equal(report.leftAverage, 4);
+  assert.equal(report.rightAverage, 4);
+  const shift = report.shifts.find((item) => item.from === "通过" && item.to === "答非所问");
+  assert.deepEqual(shift?.ids, ["1"]);
 });
 
 test("restores headings, lists, and tables that were stored on one line", () => {

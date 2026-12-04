@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 
+import { EvaluationPanel } from "@/components/evaluation-panel";
 import { RecordView } from "@/components/record-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -330,6 +331,17 @@ export function ReviewApp() {
           ) : null}
         </main>
       </div>
+
+      <EvaluationPanel
+        pairs={pairs}
+        leftSummaries={left.sheet?.summaries ?? []}
+        rightSummaries={right.sheet?.summaries ?? []}
+        onJump={(id) => {
+          setFilter("all");
+          setQuery("");
+          setCurrentId(id);
+        }}
+      />
 
       <footer className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-1.5 text-[11px] text-[#8a8175]">
         <span>对齐 {stats.total}</span>
