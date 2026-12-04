@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MarkdownBody } from "@/components/markdown-body";
 import { ReferView } from "@/components/refer-view";
-import { displayId } from "@/lib/align";
 import { parseRefer } from "@/lib/refer";
 import { clauseDiff, type DiffPiece } from "@/lib/text";
 import type { AlignedPair, SideRecord } from "@/lib/types";
@@ -25,7 +24,6 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 px-3 py-3 pb-8 md:px-5">
-      <QuestionBanner pair={pair} />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <ColumnHead
           tone="prod"
@@ -89,37 +87,6 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
       </div>
       <ComplianceBlock pair={pair} reasonPieces={complianceReasonDiff} />
     </div>
-  );
-}
-
-function QuestionBanner({ pair }: { pair: AlignedPair }) {
-  const { question } = pair;
-  return (
-    <section className="rounded-2xl border border-[#e4d9c8] bg-[#fffdf8] px-4 py-3 shadow-[0_1px_0_rgba(60,42,20,0.04)]">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-xs font-medium tracking-wide text-[#8a8175]">当前问题</p>
-        <span className="text-xs text-[#a3988b]">序号 {displayId(pair)}</span>
-        <span className="text-xs text-[#a3988b]">{question.note}</span>
-      </div>
-      {question.shared ? (
-        <p className="mt-1.5 whitespace-pre-wrap text-base leading-7 text-[#1c1915]">
-          {question.shared}
-        </p>
-      ) : question.left || question.right ? (
-        <div className="mt-2 grid gap-2 md:grid-cols-2">
-          <p className="whitespace-pre-wrap text-sm leading-6">
-            <span className="mr-2 text-xs font-medium text-[#1e3a5f]">生产</span>
-            {question.left || "（未提取到）"}
-          </p>
-          <p className="whitespace-pre-wrap text-sm leading-6">
-            <span className="mr-2 text-xs font-medium text-[#115e59]">测试</span>
-            {question.right || "（未提取到）"}
-          </p>
-        </div>
-      ) : (
-        <p className="mt-1.5 text-sm text-[#8a8175]">这一条没有可展示的问题文本。</p>
-      )}
-    </section>
   );
 }
 
