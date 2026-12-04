@@ -66,13 +66,18 @@ export function ReviewApp() {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [annotations, setAnnotations] = useState<Record<string, Annotation>>({});
   const [annotationsReady, setAnnotationsReady] = useState(false);
+  const [datasetVersion, setDatasetVersion] = useState(0);
   const leftInput = useRef<HTMLInputElement>(null);
   const rightInput = useRef<HTMLInputElement>(null);
+  const uploadedSides = useRef<Record<SideName, boolean>>({ left: false, right: false });
 
   useEffect(() => {
     // Read after mount so static HTML and the first client render stay in sync.
+    // A file chosen before this runs replaces the dataset, so those old notes stay unused.
+    if (!uploadedSides.current.left && !uploadedSides.current.right) {
+      setAnnotations(loadAnnotations());
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is not available while prerendering
-    setAnnotations(loadAnnotations());
     setAnnotationsReady(true);
   }, []);
 
@@ -89,8 +94,8 @@ export function ReviewApp() {
         loadPreset("right"),
       ]);
       if (cancelled) return;
-      setLeft(prod);
-      setRight(test);
+      if (!uploadedSides.current.left) setLeft(prod);
+      if (!uploadedSides.current.right) setRight(test);
       setLoading(false);
     })();
     return () => {
@@ -174,10 +179,15 @@ export function ReviewApp() {
     setBusy(side);
     try {
       const sheet = await parseArrayBuffer(await file.arrayBuffer(), file.name);
+      uploadedSides.current[side] = true;
       const next = { filename: file.name, sheet, error: null };
       if (side === "left") setLeft(next);
       else setRight(next);
-      setCurrentId(null);
+      setFilter("all");
+      setQuery("");
+      setCurrentId(sheet.records[0]?.id ?? null);
+      setAnnotations({});
+      setDatasetVersion((version) => version + 1);
       history.replaceState(null, "", window.location.pathname);
     } catch (error) {
       const message = error instanceof Error ? error.message : "无法解析这个文件";
@@ -379,7 +389,7 @@ export function ReviewApp() {
                 void onFile(side, file);
               }}
             >
-              <RecordView key={current.id} pair={current} />
+              <RecordView key={`${datasetVersion}-${current.id}`} pair={current} />
             </div>
           ) : null}
           </div>
