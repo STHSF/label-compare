@@ -410,7 +410,12 @@ export function ReviewApp() {
                 void onFile(side, file);
               }}
             >
-              <RecordView key={`${datasetVersion}-${current.id}`} pair={current} />
+              <RecordView
+                key={`${datasetVersion}-${current.id}`}
+                pair={current}
+                leftFilename={left.filename}
+                rightFilename={right.filename}
+              />
             </div>
           ) : null}
           </div>

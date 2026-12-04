@@ -10,7 +10,15 @@ import { parseRefer } from "@/lib/refer";
 import { clauseDiff, type DiffPiece } from "@/lib/text";
 import type { AlignedPair, SideRecord } from "@/lib/types";
 
-export function RecordView({ pair }: { pair: AlignedPair }) {
+export function RecordView({
+  pair,
+  leftFilename = "",
+  rightFilename = "",
+}: {
+  pair: AlignedPair;
+  leftFilename?: string;
+  rightFilename?: string;
+}) {
   const [answerOpen, setAnswerOpen] = useState(false);
   const [referOpen, setReferOpen] = useState(false);
   const reasonDiff =
@@ -28,12 +36,14 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
         <ColumnHead
           tone="prod"
           title="版本一"
+          filename={leftFilename}
           record={pair.left}
           missing={pair.oneSided === "right"}
         />
         <ColumnHead
           tone="test"
           title="版本二"
+          filename={rightFilename}
           record={pair.right}
           missing={pair.oneSided === "left"}
         />
@@ -93,20 +103,30 @@ export function RecordView({ pair }: { pair: AlignedPair }) {
 function ColumnHead({
   tone,
   title,
+  filename,
   record,
   missing,
 }: {
   tone: "prod" | "test";
   title: string;
+  filename: string;
   record: SideRecord | null;
   missing: boolean;
 }) {
   const bar = tone === "prod" ? "bg-[#1e3a5f]" : "bg-[#115e59]";
+  const name = filename.trim();
   return (
     <div className="overflow-hidden rounded-xl border border-[#e4d9c8] bg-white">
-      <div className={`flex items-center justify-between px-4 py-2 text-white ${bar}`}>
-        <h2 className="text-sm font-semibold tracking-wide">{title}</h2>
-        <span className="font-mono text-xs opacity-80">
+      <div className={`flex items-center justify-between gap-3 px-4 py-2 text-white ${bar}`}>
+        <h2 className="flex min-w-0 items-baseline gap-2 text-sm font-semibold tracking-wide">
+          <span className="shrink-0">{title}</span>
+          {name ? (
+            <span className="truncate text-xs font-normal opacity-80" title={name}>
+              {name}
+            </span>
+          ) : null}
+        </h2>
+        <span className="shrink-0 font-mono text-xs opacity-80">
           {record ? `序号 ${record.rawId}` : "无此序号"}
         </span>
       </div>
