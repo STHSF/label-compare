@@ -486,6 +486,14 @@ function countFor(filter: FilterId, stats: ReturnType<typeof summarizePairs>): n
       return stats.answer;
     case "oneSided":
       return stats.oneSided;
+    case "prodPass":
+      return stats.prodPass;
+    case "prodFail":
+      return stats.prodFail;
+    case "testPass":
+      return stats.testPass;
+    case "testFail":
+      return stats.testFail;
   }
 }
 

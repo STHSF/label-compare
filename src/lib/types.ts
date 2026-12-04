@@ -53,7 +53,11 @@ export type FilterId =
   | "conclusion"
   | "reason"
   | "answer"
-  | "oneSided";
+  | "oneSided"
+  | "prodPass"
+  | "prodFail"
+  | "testPass"
+  | "testFail";
 
 export const FILTERS: { id: FilterId; label: string; hint: string }[] = [
   { id: "all", label: "全部", hint: "按序号看全部对照" },
@@ -66,4 +70,8 @@ export const FILTERS: { id: FilterId; label: string; hint: string }[] = [
   { id: "reason", label: "原因不同", hint: "两侧都有记录，且业务原因不同" },
   { id: "answer", label: "答案不同", hint: "两侧都有记录，且 answer 不同" },
   { id: "oneSided", label: "仅单侧", hint: "序号只出现在生产或只出现在测试" },
+  { id: "prodPass", label: "生产通过", hint: "生产侧业务结论是「通过」" },
+  { id: "prodFail", label: "生产不通过", hint: "生产侧有记录，且业务结论不是「通过」" },
+  { id: "testPass", label: "测试通过", hint: "测试侧业务结论是「通过」" },
+  { id: "testFail", label: "测试不通过", hint: "测试侧有记录，且业务结论不是「通过」" },
 ];

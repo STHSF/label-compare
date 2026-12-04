@@ -105,6 +105,40 @@ test("parses summary rows out of the comparison list and aligns by 序号", () =
   );
 });
 
+test("filters production and test by whether the business conclusion is 通过", () => {
+  const prod = parseCsvText(
+    csv([
+      "1,,a,refer,通过,合规,通过,原因,5",
+      "2,,a,refer,通过,合规,答非所问,原因,4",
+      "3,,a,refer,通过,合规,未通过,原因,3",
+    ]),
+  );
+  const testSheet = parseCsvText(
+    csv([
+      "1,,b,refer,通过,合规,通过,原因,5",
+      "2,,b,refer,通过,合规,通过,原因,5",
+      "4,,b,refer,通过,合规,数据不准确,原因,2",
+    ]),
+  );
+  const pairs = alignRecords(prod.records, testSheet.records);
+  assert.deepEqual(
+    pairs.filter((pair) => matchesFilter(pair, "prodPass", "")).map((pair) => pair.id),
+    ["1"],
+  );
+  assert.deepEqual(
+    pairs.filter((pair) => matchesFilter(pair, "prodFail", "")).map((pair) => pair.id),
+    ["2", "3"],
+  );
+  assert.deepEqual(
+    pairs.filter((pair) => matchesFilter(pair, "testPass", "")).map((pair) => pair.id),
+    ["1", "2"],
+  );
+  assert.deepEqual(
+    pairs.filter((pair) => matchesFilter(pair, "testFail", "")).map((pair) => pair.id),
+    ["4"],
+  );
+});
+
 test("exports only rows a reviewer annotated, with both business conclusions", () => {
   const prod = parseCsvText(
     csv([

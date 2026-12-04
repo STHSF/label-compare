@@ -63,7 +63,23 @@ export function matchesFilter(
       return pair.answerDiff;
     case "oneSided":
       return pair.oneSided != null;
+    case "prodPass":
+      return passed(pair.left?.businessConclusion);
+    case "prodFail":
+      return failed(pair.left?.businessConclusion);
+    case "testPass":
+      return passed(pair.right?.businessConclusion);
+    case "testFail":
+      return failed(pair.right?.businessConclusion);
   }
+}
+
+function passed(conclusion: string | undefined): boolean {
+  return conclusion?.trim() === "通过";
+}
+
+function failed(conclusion: string | undefined): boolean {
+  return conclusion != null && conclusion.trim() !== "通过";
 }
 
 function matchesQuery(pair: AlignedPair, query: string): boolean {
@@ -105,6 +121,10 @@ export type PairStats = {
   answer: number;
   business: number;
   oneSided: number;
+  prodPass: number;
+  prodFail: number;
+  testPass: number;
+  testFail: number;
 };
 
 export function summarizePairs(pairs: AlignedPair[]): PairStats {
@@ -120,5 +140,9 @@ export function summarizePairs(pairs: AlignedPair[]): PairStats {
       (pair) => pair.conclusionDiff || pair.reasonDiff || pair.oneSided != null,
     ).length,
     oneSided: pairs.filter((pair) => pair.oneSided != null).length,
+    prodPass: pairs.filter((pair) => passed(pair.left?.businessConclusion)).length,
+    prodFail: pairs.filter((pair) => failed(pair.left?.businessConclusion)).length,
+    testPass: pairs.filter((pair) => passed(pair.right?.businessConclusion)).length,
+    testFail: pairs.filter((pair) => failed(pair.right?.businessConclusion)).length,
   };
 }
