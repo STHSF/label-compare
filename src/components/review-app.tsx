@@ -42,9 +42,11 @@ type SideState = {
   error: string | null;
 };
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
 const PRESETS: Record<SideName, { url: string; filename: string }> = {
-  left: { url: "/data/prod.csv", filename: "生产—通过跑批结果.csv" },
-  right: { url: "/data/test.csv", filename: "测试——通过跑批结果.csv" },
+  left: { url: `${basePath}/data/prod.csv`, filename: "生产—通过跑批结果.csv" },
+  right: { url: `${basePath}/data/test.csv`, filename: "测试——通过跑批结果.csv" },
 };
 
 const EMPTY_SIDE: SideState = { filename: "", sheet: null, error: null };
