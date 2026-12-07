@@ -242,7 +242,6 @@ export function ReviewApp() {
         <div className="flex flex-wrap items-center gap-3 px-3 py-3 md:px-5">
           <div className="mr-auto min-w-48">
             <h1 className="text-lg font-semibold tracking-tight">机评对照</h1>
-            <p className="text-xs text-[#8a8175]">金融问答助手 · 版本一在左，版本二在右</p>
           </div>
           <FileSlot
             label="版本一"
