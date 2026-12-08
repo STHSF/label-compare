@@ -103,7 +103,14 @@ test("template JSONL uses plan/summary turns and no Authorization secret", () =>
   const summary = parsed.records.find((record) => record.traceid === "demo-1" && record.section === "summary");
   assert.equal(plan?.turns.length, 2);
   assert.equal(plan?.turns[0]?.key, "turn1");
+  assert.equal(plan?.turns[0]?.originalThinking, "原始思考：先确认用户问题和可用工具。");
+  assert.equal(plan?.turns[0]?.originalOutput, "原始规划：ActionList 示例。");
+  assert.equal(plan?.turns[0]?.thinking, "");
+  assert.equal(plan?.turns[0]?.output, "");
   assert.equal(plan?.turns[1]?.key, "turn2");
+  assert.equal(plan?.turns[1]?.originalThinking, "原始思考：上一轮结果已经够用。");
+  assert.equal(summary?.turns[0]?.originalThinking, "原始思考：整理规划结果。");
+  assert.equal(summary?.turns[0]?.originalOutput, "原始总结回答。");
   assert.equal(summary?.systemField, "system_program");
   const future = parsed.records.find((record) => record.traceid === "demo-2-future" && record.section === "summary");
   assert.equal(future?.systemField, "system_prompt");

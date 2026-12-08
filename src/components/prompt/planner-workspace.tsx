@@ -268,31 +268,77 @@ function TurnBlock({
           {turn.error}
         </p>
       )}
-      <div className="grid gap-2 lg:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          思考过程
-          {note && <span className="text-xs font-normal text-[#6d665c]">{note}</span>}
-          <textarea
-            className={`${textareaClass} min-h-36 bg-[#f7f3ec]`}
-            value={turn.thinking}
-            disabled={busy}
-            placeholder="这条用户提示词自己的思考过程。"
-            onChange={(event) => onChange({ thinking: event.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          output
-          <span className="text-xs font-normal text-[#6d665c]">最终回答</span>
-          <textarea
-            className={`${textareaClass} min-h-36 bg-white`}
-            value={turn.output}
-            disabled={busy}
-            placeholder="这条用户提示词自己的 output。"
-            onChange={(event) => onChange({ output: event.target.value })}
-          />
-        </label>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <ResultColumn
+          title="原始"
+          thinking={turn.originalThinking}
+          output={turn.originalOutput}
+          readOnly
+          thinkingPlaceholder="导入的 JSONL 里没有原始思考过程。"
+          outputPlaceholder="导入的 JSONL 里没有原始 output。"
+        />
+        <ResultColumn
+          title="重新调用"
+          thinking={turn.thinking}
+          output={turn.output}
+          note={note}
+          thinkingPlaceholder="本次模型调用的思考过程。"
+          outputPlaceholder="本次模型调用的 output。"
+          onThinking={(value) => onChange({ thinking: value })}
+          onOutput={(value) => onChange({ output: value })}
+        />
       </div>
     </section>
+  );
+}
+
+function ResultColumn({
+  title,
+  thinking,
+  output,
+  readOnly,
+  note,
+  thinkingPlaceholder,
+  outputPlaceholder,
+  onThinking,
+  onOutput,
+}: {
+  title: string;
+  thinking: string;
+  output: string;
+  readOnly?: boolean;
+  note?: string;
+  thinkingPlaceholder: string;
+  outputPlaceholder: string;
+  onThinking?: (value: string) => void;
+  onOutput?: (value: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
+      <h4 className="text-sm font-medium">{title}</h4>
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        思考过程
+        {note && <span className="text-xs font-normal text-[#6d665c]">{note}</span>}
+        <textarea
+          className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+          value={thinking}
+          readOnly={readOnly}
+          placeholder={thinkingPlaceholder}
+          onChange={(event) => onThinking?.(event.target.value)}
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        output
+        <span className="text-xs font-normal text-[#6d665c]">{readOnly ? "导入原文" : "本次调用"}</span>
+        <textarea
+          className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+          value={output}
+          readOnly={readOnly}
+          placeholder={outputPlaceholder}
+          onChange={(event) => onOutput?.(event.target.value)}
+        />
+      </label>
+    </div>
   );
 }
 

@@ -7,6 +7,8 @@ export type PromptTurn = {
   id: string;
   key: string;
   prompt: string;
+  originalThinking: string;
+  originalOutput: string;
   thinking: string;
   output: string;
   status: RunStatus;
@@ -71,7 +73,18 @@ export const FIELD_LABELS: Record<string, string> = {
 const FIELD_ORDER: string[] = [...RECORD_FIELDS];
 
 export function blankTurn(prompt = "", profileId: string | null = null, key = "turn1"): PromptTurn {
-  return { id: uid(), key, prompt, thinking: "", output: "", status: "idle", error: "", profileId };
+  return {
+    id: uid(),
+    key,
+    prompt,
+    originalThinking: "",
+    originalOutput: "",
+    thinking: "",
+    output: "",
+    status: "idle",
+    error: "",
+    profileId,
+  };
 }
 
 export function turnNumber(key: string): number | null {
@@ -272,6 +285,8 @@ export function parsePlannerJsonl(text: string): ParsedEnvelope {
 
 const SYSTEM_FIELDS = ["system_program", "system_prompt", "sysPrompt"] as const;
 const USER_FIELDS = ["user_program", "user_prompt", "userPrompt"] as const;
+const THINKING_FIELDS = ["thinking", "思考过程", "reasoning", "reasoning_content"] as const;
+const OUTPUT_FIELDS = ["output", "content", "answer", "回答"] as const;
 
 function pickText(record: Record<string, unknown>, keys: readonly string[]): { key: string; text: string } | null {
   for (const key of keys) {
@@ -291,7 +306,15 @@ function stageTurns(stage: Record<string, unknown>, profileId: string | null): P
     .map((key) => ({ key, number: turnNumber(key) }))
     .filter((item): item is { key: string; number: number } => item.number != null)
     .sort((left, right) => left.number - right.number)
-    .map(({ key }) => ({ ...blankTurn(userText(stage[key]), profileId, key) }));
+    .map(({ key }) => {
+      const raw = stage[key];
+      const turn = blankTurn(userText(raw), profileId, key);
+      if (isRecord(raw)) {
+        turn.originalThinking = pickText(raw, THINKING_FIELDS)?.text ?? "";
+        turn.originalOutput = pickText(raw, OUTPUT_FIELDS)?.text ?? "";
+      }
+      return turn;
+    });
 }
 
 function stageExtras(stage: Record<string, unknown>): Record<string, unknown> {
@@ -372,12 +395,24 @@ export function templateJsonl(): string {
     traceid: "demo-1",
     plan: {
       system_program: "## 规划系统提示词\n你是规划模块……",
-      turn1: { user_program: "现在请你根据下文……\n##用户问题:\n示例问题一" },
-      turn2: { user_program: "根据上一轮工具结果继续规划……" },
+      turn1: {
+        user_program: "现在请你根据下文……\n##用户问题:\n示例问题一",
+        thinking: "原始思考：先确认用户问题和可用工具。",
+        output: "原始规划：ActionList 示例。",
+      },
+      turn2: {
+        user_program: "根据上一轮工具结果继续规划……",
+        思考过程: "原始思考：上一轮结果已经够用。",
+        output: "<FINISHED>",
+      },
     },
     summary: {
       system_program: "## 总结系统提示词\n你是总结模块……",
-      turn1: { user_program: "请根据规划与工具结果写最终回答……" },
+      turn1: {
+        user_program: "请根据规划与工具结果写最终回答……",
+        reasoning: "原始思考：整理规划结果。",
+        answer: "原始总结回答。",
+      },
     },
   };
   const future = {
@@ -458,7 +493,13 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
     sysPrompt: typeof record.sysPrompt === "string" ? record.sysPrompt : "",
     systemField: typeof record.systemField === "string" ? record.systemField : "system_program",
     turns: turns.length
-      ? turns.map((turn, index) => ({ ...turn, key: typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}` }))
+      ? turns.map((turn, index) => ({
+          ...blankTurn(turn.prompt, turn.profileId, typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}`),
+          ...turn,
+          key: typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}`,
+          originalThinking: typeof turn.originalThinking === "string" ? turn.originalThinking : "",
+          originalOutput: typeof turn.originalOutput === "string" ? turn.originalOutput : "",
+        }))
       : [blankTurn()],
     authStripped: record.authStripped === true,
   };
