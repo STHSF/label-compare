@@ -406,7 +406,8 @@ function ResultColumn({
         </button>
         {thinkingOpen && (
           <textarea
-            className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+            rows={1}
+            className={`${textareaClass} h-11 min-h-11 resize-none overflow-y-auto ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
             value={thinking}
             readOnly={readOnly}
             placeholder={thinkingPlaceholder}
