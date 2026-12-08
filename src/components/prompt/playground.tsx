@@ -509,7 +509,7 @@ export default function Playground() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen flex-col bg-[#f3efe6] text-[#1c1915]">
+      <div className="fixed inset-0 flex flex-col overflow-hidden bg-[#f3efe6] text-[#1c1915]">
         <header className="flex shrink-0 items-center gap-3 border-b border-[#e4d9c8] bg-[#fbf7f0] px-4 py-2.5">
           <h1 className="text-base font-medium leading-5">提示词测试</h1>
           <AppSwitch current="prompt" />
@@ -528,7 +528,7 @@ export default function Playground() {
 
   return (
     <div
-      className="flex h-screen flex-col overflow-hidden bg-[#f3efe6] text-[#1c1915] max-[960px]:h-auto max-[960px]:min-h-screen max-[960px]:overflow-auto"
+      className="fixed inset-0 flex flex-col overflow-hidden bg-[#f3efe6] text-[#1c1915]"
       onDragOver={(event) => {
         event.preventDefault();
         setDragOver(true);

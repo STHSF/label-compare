@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
+import { btnPrimary, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import {
   FIELD_LABELS,
   blankCard,
@@ -97,7 +97,7 @@ export function PlannerWorkspace({
           </ul>
         </aside>
       )}
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
     <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
         <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
@@ -162,15 +162,6 @@ export function PlannerWorkspace({
               }
               onRun={() => onRun(section, card.id, turn.id)}
               onCancel={onCancel}
-              onRemove={
-                card.turns.length > 1
-                  ? () =>
-                      updateCard(card.id, (current) => ({
-                        ...current,
-                        turns: current.turns.filter((item) => item.id !== turn.id),
-                      }))
-                  : undefined
-              }
             />
           ))}
 
@@ -248,7 +239,6 @@ function TurnBlock({
   onChange,
   onRun,
   onCancel,
-  onRemove,
 }: {
   index: number;
   turn: PromptTurn;
@@ -259,7 +249,6 @@ function TurnBlock({
   onChange: (patch: Partial<PromptTurn>) => void;
   onRun: () => void;
   onCancel: () => void;
-  onRemove?: () => void;
 }) {
   const note = !running && turn.status === "ok" && !turn.thinking.trim() ? NO_THINKING_NOTE : "";
   const foldable = turnNumber(turn.key) != null;
@@ -295,15 +284,10 @@ function TurnBlock({
             </span>
           </button>
         ) : (
-          <h3 className="min-w-0 text-sm font-medium">
+          <h3 className="min-w-0 flex-1 text-sm font-medium">
             {turnLabel(turn.key, index)}
             <span className="ml-2 text-xs font-normal text-[#6d665c]">user_program / user_prompt</span>
           </h3>
-        )}
-        {onRemove && (
-          <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
-            删除这条
-          </button>
         )}
       </div>
       {open && (
