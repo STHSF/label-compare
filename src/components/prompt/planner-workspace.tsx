@@ -60,23 +60,36 @@ export function PlannerWorkspace({
   return (
     <div className="flex h-full min-h-0">
       {records.length > 0 && (
-        <aside className="flex w-64 shrink-0 flex-col border-r border-[#e4d9c8] bg-[#f7f3ec]">
-          <div className="border-b border-[#e4d9c8] px-3 py-2 text-sm font-medium">记录 {records.length}</div>
-          <ul className="min-h-0 flex-1 overflow-auto" data-testid="trace-list">
+        <aside className="flex w-72 shrink-0 flex-col border-r border-[#e4d9c8] bg-[#f7f3ec]">
+          <div className="flex items-center justify-between gap-3 border-b border-[#e4d9c8] px-4 py-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold tracking-tight text-[#1c1915]">记录</h2>
+              <p className="mt-0.5 text-[11px] leading-4 text-[#8a8175]">trace_id · 用户问</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-[#e7e1d6] px-2 py-0.5 text-xs font-medium tabular-nums text-[#5c564e]">
+              {records.length}
+            </span>
+          </div>
+          <ul className="min-h-0 flex-1 space-y-1 overflow-auto p-2" data-testid="trace-list">
             {records.map((record) => {
               const active = record.lineId === selected?.lineId;
+              const traceid = record.traceid || "无 trace_id";
+              const question = record.question || "无用户问";
               return (
                 <li key={record.lineId}>
                   <button
                     type="button"
                     aria-current={active ? "true" : undefined}
-                    className={`flex w-full flex-col items-start gap-0.5 border-b border-[#e4d9c8] px-3 py-2 text-left ${
-                      active ? "border-l-2 border-l-[#1e3a5f] bg-[#e7f3f1]" : "border-l-2 border-l-transparent hover:bg-[#f3efe6]"
+                    title={`${traceid}\n${question}`}
+                    className={`flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                      active
+                        ? "bg-[#fbf7f0] shadow-[inset_3px_0_0_#1e3a5f] ring-1 ring-[#e0d8cc]"
+                        : "hover:bg-[#efeae0]"
                     }`}
                     onClick={() => setPicked(record.lineId)}
                   >
-                    <span className="w-full truncate text-sm font-medium">{record.traceid || "无 trace_id"}</span>
-                    <span className="w-full truncate text-xs text-[#6d665c]">{record.question || "无用户问"}</span>
+                    <span className="w-full truncate font-mono text-[13px] font-semibold leading-5 text-[#1c1915]">{traceid}</span>
+                    <span className="w-full truncate text-[11px] leading-4 text-[#8a8175]">{question}</span>
                   </button>
                 </li>
               );
