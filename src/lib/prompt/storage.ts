@@ -1,4 +1,5 @@
 import { uid } from "./id";
+import { normalizeWorkspace, type WorkspaceState } from "./planner";
 import {
   defaultProfiles,
   defaultSettings,
@@ -21,6 +22,7 @@ export type PersistedState = {
   fileName: string | null;
   concurrency: number;
   stopOnError: boolean;
+  workspace: WorkspaceState;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -141,6 +143,7 @@ export function normalizePersisted(data: unknown): PersistedState | null {
     fileName: typeof data.fileName === "string" ? data.fileName : null,
     concurrency,
     stopOnError: data.stopOnError !== false,
+    workspace: normalizeWorkspace(data.workspace),
   };
 }
 

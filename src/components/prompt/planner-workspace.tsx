@@ -1,0 +1,291 @@
+"use client";
+
+import { useState } from "react";
+
+import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
+import {
+  FIELD_LABELS,
+  blankCard,
+  blankTurn,
+  displayField,
+  orderedFieldKeys,
+  type PlannerCard,
+  type PromptTurn,
+  type SectionKind,
+} from "@/lib/prompt/planner";
+import { NO_THINKING_NOTE, type ModelProfile } from "@/lib/prompt/types";
+
+export function PlannerWorkspace({
+  section,
+  plan,
+  summary,
+  profiles,
+  activeProfileId,
+  runningTurnId,
+  onSection,
+  onChange,
+  onRun,
+  onCancel,
+}: {
+  section: SectionKind;
+  plan: PlannerCard[];
+  summary: PlannerCard[];
+  profiles: ModelProfile[];
+  activeProfileId: string;
+  runningTurnId: string | null;
+  onSection: (section: SectionKind) => void;
+  onChange: (section: SectionKind, cards: PlannerCard[]) => void;
+  onRun: (section: SectionKind, cardId: string, turnId: string) => void;
+  onCancel: () => void;
+}) {
+  const cards = section === "plan" ? plan : summary;
+  const [placeholders, setPlaceholders] = useState(() => ({ plan: blankCard("plan"), summary: blankCard("summary") }));
+  const shown = cards.length ? cards : [placeholders[section]];
+
+  function updateCard(cardId: string, patch: (card: PlannerCard) => PlannerCard) {
+    const base = cards.length ? cards : [placeholders[section]];
+    const next = base.map((card) => (card.id === cardId ? patch(card) : card));
+    if (!cards.length) setPlaceholders((current) => ({ ...current, [section]: next[0] ?? current[section] }));
+    onChange(section, next);
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
+        <TabButton active={section === "plan"} label="规划" count={plan.length} onClick={() => onSection("plan")} />
+        <TabButton active={section === "summary"} label="总结" count={summary.length} onClick={() => onSection("summary")} />
+        <span className="text-xs text-[#6d665c]">按名称、编码或分类里的「规划 / 总结」分开放置。</span>
+      </div>
+
+      {shown.map((card) => (
+        <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
+          <header className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-medium">{section === "plan" ? "规划" : "总结"}</h2>
+            <span className="text-xs text-[#6d665c]">
+              {card.imported ? textOf(card.fields.name) || textOf(card.fields.code) || "已导入" : "尚未导入"}
+            </span>
+          </header>
+
+          {card.imported ? (
+            <RecordFields card={card} />
+          ) : (
+            <p className="text-sm text-[#6d665c]">
+              {section === "plan"
+                ? "还没有规划配置。导入 JSON 后，名称或编码含「规划」的记录会显示在这里，字段和下面的提示词布局保持一致。"
+                : "还没有总结配置。导入含「总结」的记录后会出现在这里。也可以先在下面填写提示词。"}
+            </p>
+          )}
+
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            系统提示词
+            <textarea
+              className={`${textareaClass} min-h-40`}
+              value={card.sysPrompt}
+              disabled={runningTurnId !== null}
+              placeholder="来自 sysPrompt。发给模型的 system 消息。"
+              onChange={(event) => updateCard(card.id, (current) => ({ ...current, sysPrompt: event.target.value }))}
+            />
+          </label>
+
+          {card.turns.map((turn, index) => (
+            <TurnBlock
+              key={turn.id}
+              index={index}
+              turn={turn}
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              running={runningTurnId === turn.id}
+              busy={runningTurnId !== null}
+              onChange={(patch) =>
+                updateCard(card.id, (current) => ({
+                  ...current,
+                  turns: current.turns.map((item) => (item.id === turn.id ? { ...item, ...patch } : item)),
+                }))
+              }
+              onRun={() => onRun(section, card.id, turn.id)}
+              onCancel={onCancel}
+              onRemove={
+                card.turns.length > 1
+                  ? () =>
+                      updateCard(card.id, (current) => ({
+                        ...current,
+                        turns: current.turns.filter((item) => item.id !== turn.id),
+                      }))
+                  : undefined
+              }
+            />
+          ))}
+
+          <button
+            type="button"
+            className={btnSecondary}
+            disabled={runningTurnId !== null}
+            onClick={() =>
+              updateCard(card.id, (current) => ({
+                ...current,
+                turns: [...current.turns, blankTurn("", activeProfileId)],
+              }))
+            }
+          >
+            添加用户提示词
+          </button>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      className={active ? btnPrimary : btnSecondary}
+      onClick={onClick}
+    >
+      {label}
+      <span className="text-xs opacity-80">{count ? `${count} 条` : "空"}</span>
+    </button>
+  );
+}
+
+function RecordFields({ card }: { card: PlannerCard }) {
+  const keys = orderedFieldKeys(card.fields);
+  return (
+    <div className="flex flex-col gap-2">
+      {card.authStripped && (
+        <p className="rounded-md bg-[#fff7e8] px-3 py-2 text-xs text-[#7a5b12]">
+          文件里的 Authorization 已清空，不会写入模型版本。需要密钥时在「模型配置」里自行填写，只保存在这台浏览器。
+        </p>
+      )}
+      <dl className="grid gap-2 md:grid-cols-2">
+        {keys.map((key) => (
+          <div key={key} className={key === "desc" || key === "sysPrompt" || key === "userPrompt" || key === "modelParams" ? "md:col-span-2" : ""}>
+            <dt className="text-xs text-[#6d665c]">
+              {FIELD_LABELS[key] || key}
+              <span className="ml-1 font-mono text-[10px]">{key}</span>
+            </dt>
+            <dd className="mt-1 rounded-md border border-[#e4d9c8] bg-white px-2 py-1.5 text-sm">
+              <FieldValue value={card.fields[key]} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function FieldValue({ value }: { value: unknown }) {
+  const text = displayField(value);
+  if (!text) return <span className="text-[#8a8175]">空</span>;
+  if (text.length > 160 || text.includes("\n")) {
+    return <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5">{text}</pre>;
+  }
+  return <span className="break-all">{text}</span>;
+}
+
+function TurnBlock({
+  index,
+  turn,
+  profiles,
+  activeProfileId,
+  running,
+  busy,
+  onChange,
+  onRun,
+  onCancel,
+  onRemove,
+}: {
+  index: number;
+  turn: PromptTurn;
+  profiles: ModelProfile[];
+  activeProfileId: string;
+  running: boolean;
+  busy: boolean;
+  onChange: (patch: Partial<PromptTurn>) => void;
+  onRun: () => void;
+  onCancel: () => void;
+  onRemove?: () => void;
+}) {
+  const note = !running && turn.status === "ok" && !turn.thinking.trim() ? NO_THINKING_NOTE : "";
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">用户提示词 {index + 1}</h3>
+        {onRemove && (
+          <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
+            删除这条
+          </button>
+        )}
+      </div>
+      <textarea
+        className={`${textareaClass} min-h-28 bg-white`}
+        value={turn.prompt}
+        disabled={busy}
+        placeholder="发给模型的 user 消息。可以改模板，并填上用户问题。"
+        onChange={(event) => onChange({ prompt: event.target.value, error: "", status: turn.status === "error" ? "idle" : turn.status })}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
+          模型版本
+          <select
+            aria-label={`用户提示词 ${index + 1} 的模型版本`}
+            className={`${inputClass} h-10 w-56`}
+            value={turn.profileId || activeProfileId}
+            disabled={busy}
+            onChange={(event) => onChange({ profileId: event.target.value })}
+          >
+            {profiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {profile.name.trim() || "未命名"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className={btnPrimary} disabled={busy} onClick={onRun}>
+          {running && <span className="prompt-spinner" aria-hidden />}
+          {running ? "生成中" : "模型调用"}
+        </button>
+        {running && (
+          <button type="button" className={btnSecondary} onClick={onCancel}>
+            取消
+          </button>
+        )}
+      </div>
+      {turn.error && (
+        <p role="alert" className="rounded-md bg-[#f8e8e4] px-3 py-2 text-sm text-[#9f2d20]">
+          {turn.error}
+        </p>
+      )}
+      <div className="grid gap-2 lg:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          思考过程
+          {note && <span className="text-xs font-normal text-[#6d665c]">{note}</span>}
+          <textarea
+            className={`${textareaClass} min-h-36 bg-[#f7f3ec]`}
+            value={turn.thinking}
+            disabled={busy}
+            placeholder="这条用户提示词自己的思考过程。"
+            onChange={(event) => onChange({ thinking: event.target.value })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          output
+          <span className="text-xs font-normal text-[#6d665c]">最终回答</span>
+          <textarea
+            className={`${textareaClass} min-h-36 bg-white`}
+            value={turn.output}
+            disabled={busy}
+            placeholder="这条用户提示词自己的 output。"
+            onChange={(event) => onChange({ output: event.target.value })}
+          />
+        </label>
+      </div>
+    </section>
+  );
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}

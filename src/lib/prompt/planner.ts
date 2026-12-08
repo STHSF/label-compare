@@ -1,0 +1,284 @@
+import { uid } from "./id";
+import { defaultSettings, type ModelProfile, type RunStatus } from "./types";
+
+export type SectionKind = "plan" | "summary";
+
+export type PromptTurn = {
+  id: string;
+  prompt: string;
+  thinking: string;
+  output: string;
+  status: RunStatus;
+  error: string;
+  profileId: string | null;
+};
+
+export type PlannerCard = {
+  id: string;
+  section: SectionKind;
+  imported: boolean;
+  fields: Record<string, unknown>;
+  sysPrompt: string;
+  turns: PromptTurn[];
+  authStripped: boolean;
+};
+
+export type WorkspaceState = {
+  plan: PlannerCard[];
+  summary: PlannerCard[];
+};
+
+export const FIELD_LABELS: Record<string, string> = {
+  code: "编码",
+  name: "名称",
+  desc: "说明",
+  version: "版本",
+  sysPrompt: "系统提示词",
+  userPrompt: "用户提示词",
+  isUse: "是否启用",
+  lastNode: "上一节点",
+  modelUrl: "模型地址",
+  modelParams: "模型参数",
+  testUrl: "测试地址",
+  relatedCorpus: "相关语料",
+  category: "分类",
+  createDate: "创建时间",
+  updateDate: "更新时间",
+};
+
+const FIELD_ORDER = Object.keys(FIELD_LABELS);
+
+export function blankTurn(prompt = "", profileId: string | null = null): PromptTurn {
+  return { id: uid(), prompt, thinking: "", output: "", status: "idle", error: "", profileId };
+}
+
+export function blankCard(section: SectionKind): PlannerCard {
+  return {
+    id: uid(),
+    section,
+    imported: false,
+    fields: {},
+    sysPrompt: "",
+    turns: [blankTurn()],
+    authStripped: false,
+  };
+}
+
+export function emptyWorkspace(): WorkspaceState {
+  return { plan: [], summary: [] };
+}
+
+export function classifyRecord(record: Record<string, unknown>): SectionKind {
+  const name = textOf(record.name);
+  const code = textOf(record.code);
+  const category = textOf(record.category);
+  const haystack = `${name} ${code} ${category}`;
+  const summary = /总结|summary/i.test(haystack);
+  const plan = /规划|planner/i.test(haystack);
+  if (summary && !plan) return "summary";
+  if (plan && !summary) return "plan";
+  if (summary && /总结|summary/i.test(name) && !/规划|planner/i.test(name)) return "summary";
+  return "plan";
+}
+
+export function redactAuthorization(value: unknown): { value: unknown; stripped: boolean } {
+  if (Array.isArray(value)) {
+    let stripped = false;
+    const next = value.map((item) => {
+      const child = redactAuthorization(item);
+      stripped = stripped || child.stripped;
+      return child.value;
+    });
+    return { value: next, stripped };
+  }
+  if (value && typeof value === "object") {
+    let stripped = false;
+    const next: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (/^authorization$/i.test(key)) {
+        stripped = true;
+        next[key] = "";
+        continue;
+      }
+      const redacted = redactAuthorization(child);
+      stripped = stripped || redacted.stripped;
+      next[key] = redacted.value;
+    }
+    return { value: next, stripped };
+  }
+  return { value, stripped: false };
+}
+
+export type EndpointCandidate = { label: string; url: string };
+
+export function endpointCandidates(fields: Record<string, unknown>): EndpointCandidate[] {
+  const found: EndpointCandidate[] = [];
+  const push = (label: string, url: unknown) => {
+    if (typeof url !== "string") return;
+    const trimmed = url.trim().replace(/[，。；;]+$/g, "");
+    if (!/^https?:\/\//i.test(trimmed)) return;
+    if (found.some((item) => item.url === trimmed)) return;
+    found.push({ label: label.trim() || "接口", url: trimmed });
+  };
+  push("主接口", fields.modelUrl);
+  if (typeof fields.desc === "string") {
+    for (const line of fields.desc.split(/\n+/)) {
+      const match = line.match(/https?:\/\/[^\s]+/i);
+      if (!match) continue;
+      const url = match[0];
+      const label = line.slice(0, match.index ?? 0).replace(/[:：\s]+$/g, "").trim() || "说明中的接口";
+      push(label, url);
+    }
+  }
+  push("测试接口", fields.testUrl);
+  return found;
+}
+
+export function splitChatUrl(url: string): { baseUrl: string; path: string } {
+  const marker = "/chat/completions";
+  const index = url.indexOf(marker);
+  if (index >= 0) return { baseUrl: url.slice(0, index), path: url.slice(index) };
+  return { baseUrl: url.replace(/\/+$/, ""), path: "/chat/completions" };
+}
+
+export function profilesForRecord(fields: Record<string, unknown>): ModelProfile[] {
+  const params = fields.modelParams;
+  return endpointCandidates(fields).map((endpoint) => profileForEndpoint(endpoint.label, endpoint.url, params));
+}
+
+export function profileForEndpoint(label: string, url: string, params: unknown): ModelProfile {
+  const settings = defaultSettings();
+  const split = splitChatUrl(url);
+  settings.baseUrl = split.baseUrl;
+  settings.path = split.path;
+  settings.headers = settings.headers.map((header) =>
+    header.key.toLowerCase() === "authorization" ? { ...header, id: uid(), value: "" } : { ...header, id: uid() },
+  );
+  if (params && typeof params === "object" && !Array.isArray(params)) {
+    const record = params as Record<string, unknown>;
+    if (typeof record.model === "string" && record.model.trim()) settings.model = record.model.trim();
+    if (typeof record.temperature === "number" || typeof record.temperature === "string") {
+      settings.temperature = String(record.temperature);
+    }
+    if (typeof record.maxTokens === "number" && Number.isFinite(record.maxTokens)) {
+      settings.maxTokens = String(record.maxTokens);
+      settings.maxTokensField = "max_tokens";
+    }
+    const kwargs = record.chat_template_kwargs;
+    if (kwargs && typeof kwargs === "object" && !Array.isArray(kwargs)) {
+      settings.chatTemplateKwargs = JSON.stringify(kwargs, null, 2);
+      const enable = (kwargs as Record<string, unknown>).enable_thinking;
+      if (typeof enable === "boolean") settings.enableThinking = enable;
+    }
+    if (record.clientType === "stream") {
+      settings.stream = true;
+      settings.streamKind = "boolean";
+    }
+    const extras: Record<string, unknown> = {};
+    for (const key of ["provider", "contextWindow", "connectTimeout", "readTimeout", "clientType", "fallback"]) {
+      if (record[key] != null) extras[key] = record[key];
+    }
+    if (Object.keys(extras).length) settings.extrasJson = JSON.stringify(extras, null, 2);
+    if (record.headers && typeof record.headers === "object" && !Array.isArray(record.headers)) {
+      for (const [key, value] of Object.entries(record.headers as Record<string, unknown>)) {
+        if (/^authorization$/i.test(key) || typeof value !== "string" || !value.trim()) continue;
+        const existing = settings.headers.find((header) => header.key.toLowerCase() === key.toLowerCase());
+        if (existing) existing.value = value;
+        else settings.headers.push({ id: uid(), key, value, enabled: true });
+      }
+    }
+  }
+  return { id: uid(), name: label, settings };
+}
+
+export type ParsedEnvelope = {
+  records: PlannerCard[];
+  profiles: ModelProfile[];
+  primaryProfileId: string | null;
+  authStripped: boolean;
+};
+
+export function parsePlannerEnvelope(input: unknown): ParsedEnvelope {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new Error("JSON 需要是对象，并包含 data 数组");
+  }
+  const root = input as Record<string, unknown>;
+  const data = root.data;
+  if (!Array.isArray(data)) throw new Error("没有找到 data 数组");
+  if (!data.length) throw new Error("data 里没有记录");
+  const records: PlannerCard[] = [];
+  const profiles: ModelProfile[] = [];
+  let authStripped = false;
+  let primaryProfileId: string | null = null;
+  for (const item of data) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const redacted = redactAuthorization(item);
+    authStripped = authStripped || redacted.stripped;
+    const fields = redacted.value as Record<string, unknown>;
+    const seeded = profilesForRecord(fields);
+    if (!primaryProfileId && seeded[0]) primaryProfileId = seeded[0].id;
+    profiles.push(...seeded);
+    const sysPrompt = typeof fields.sysPrompt === "string" ? fields.sysPrompt : "";
+    const userPrompt = typeof fields.userPrompt === "string" ? fields.userPrompt : "";
+    records.push({
+      id: uid(),
+      section: classifyRecord(fields),
+      imported: true,
+      fields,
+      sysPrompt,
+      turns: [blankTurn(userPrompt, seeded[0]?.id ?? null)],
+      authStripped: redacted.stripped,
+    });
+  }
+  if (!records.length) throw new Error("data 里没有可用记录");
+  return { records, profiles, primaryProfileId, authStripped };
+}
+
+export function orderedFieldKeys(fields: Record<string, unknown>): string[] {
+  const extras = Object.keys(fields).filter((key) => !FIELD_ORDER.includes(key));
+  return [...FIELD_ORDER.filter((key) => key in fields), ...extras];
+}
+
+export function displayField(value: unknown): string {
+  if (value == null || value === "") return "";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value, null, 2);
+}
+
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : value == null ? "" : String(value);
+}
+
+function isTurn(value: unknown): value is PromptTurn {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const turn = value as Record<string, unknown>;
+  return typeof turn.id === "string" && typeof turn.prompt === "string";
+}
+
+function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string") return null;
+  const turns = Array.isArray(record.turns) ? record.turns.filter(isTurn) : [];
+  return {
+    id: record.id,
+    section,
+    imported: record.imported === true,
+    fields: record.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? (record.fields as Record<string, unknown>) : {},
+    sysPrompt: typeof record.sysPrompt === "string" ? record.sysPrompt : "",
+    turns: turns.length ? turns : [blankTurn()],
+    authStripped: record.authStripped === true,
+  };
+}
+
+export function normalizeWorkspace(value: unknown): WorkspaceState {
+  const empty = emptyWorkspace();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
+  const record = value as Record<string, unknown>;
+  return {
+    plan: Array.isArray(record.plan) ? record.plan.map((item) => normalizeCard(item, "plan")).filter((item): item is PlannerCard => Boolean(item)) : [],
+    summary: Array.isArray(record.summary)
+      ? record.summary.map((item) => normalizeCard(item, "summary")).filter((item): item is PlannerCard => Boolean(item))
+      : [],
+  };
+}
