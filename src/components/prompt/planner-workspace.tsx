@@ -275,31 +275,34 @@ function TurnBlock({
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="min-w-0 text-sm font-medium">
-          {turnLabel(turn.key, index)}
-          <span className="ml-2 text-xs font-normal text-[#6d665c]">
-            {turnNumber(turn.key) == null ? "user_program / user_prompt" : `${turn.key} · user_program / user_prompt`}
-          </span>
-          {!open && <span className="ml-2 truncate text-xs font-normal text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>}
-        </h3>
-        <div className="flex shrink-0 items-center gap-1">
-          {foldable && (
-            <button
-              type="button"
-              className={btnQuiet}
-              aria-expanded={open}
-              disabled={running}
-              onClick={() => setOpen((current) => !current)}
-            >
-              {open ? "收起本轮" : "展开本轮"}
-            </button>
-          )}
-          {onRemove && (
-            <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
-              删除这条
-            </button>
-          )}
-        </div>
+        {foldable ? (
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-medium disabled:cursor-not-allowed"
+            aria-expanded={open}
+            disabled={running}
+            onClick={() => setOpen((current) => !current)}
+          >
+            <span className="min-w-0">
+              {turnLabel(turn.key, index)}
+              <span className="ml-2 text-xs font-normal text-[#6d665c]">{`${turn.key} · user_program / user_prompt`}</span>
+              {!open && (
+                <span className="ml-2 truncate text-xs font-normal text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>
+              )}
+            </span>
+            <span className="shrink-0 text-xs font-normal text-[#6d665c]">{open ? "收起本轮" : "展开本轮"}</span>
+          </button>
+        ) : (
+          <h3 className="min-w-0 text-sm font-medium">
+            {turnLabel(turn.key, index)}
+            <span className="ml-2 text-xs font-normal text-[#6d665c]">user_program / user_prompt</span>
+          </h3>
+        )}
+        {onRemove && (
+          <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
+            删除这条
+          </button>
+        )}
       </div>
       {open && (
         <>
