@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { btnPrimary, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import {
@@ -26,6 +26,7 @@ export function PlannerWorkspace({
   summary,
   tasks,
   onDeleteTask,
+  onRenameTask,
   profiles,
   activeProfileId,
   runningTurnId,
@@ -39,6 +40,7 @@ export function PlannerWorkspace({
   summary: PlannerCard[];
   tasks: ImportTask[];
   onDeleteTask: (taskId: string) => void;
+  onRenameTask: (taskId: string, title: string) => void;
   profiles: ModelProfile[];
   activeProfileId: string;
   runningTurnId: string | null;
@@ -51,6 +53,9 @@ export function PlannerWorkspace({
   const [picked, setPicked] = useState<string | null>(null);
   const [openTasks, setOpenTasks] = useState<string[]>([]);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const skipRenameBlur = useRef(false);
   const selected = records.find((record) => record.lineId === picked) ?? records[0] ?? null;
   const newestId = tasks[tasks.length - 1]?.id ?? "";
   const [followedTask, setFollowedTask] = useState("");
@@ -61,6 +66,16 @@ export function PlannerWorkspace({
     const first = records.find((record) => record.taskId === newestId);
     if (first) setPicked(first.lineId);
   }, [newestId, followedTask, records]);
+  function commitTaskName(taskId: string) {
+    if (skipRenameBlur.current) {
+      skipRenameBlur.current = false;
+      return;
+    }
+    const next = draftName.trim();
+    if (next) onRenameTask(taskId, next);
+    setRenaming(null);
+  }
+
   const taskBuckets = tasks
     .map((task) => ({ task, rows: records.filter((record) => record.taskId === task.id) }))
     .filter((bucket) => bucket.rows.length > 0);
@@ -101,20 +116,52 @@ export function PlannerWorkspace({
               return (
                 <li key={task.id}>
                   <div className="flex items-center gap-1 px-1">
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-1 text-left"
-                      aria-expanded={open}
-                      onClick={() =>
-                        setOpenTasks((current) => (current.includes(task.id) ? current.filter((id) => id !== task.id) : [...current, task.id]))
-                      }
-                    >
-                      <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-[#1c1915]">
-                        {task.title}
-                        <TurnChevron open={open} />
-                      </span>
-                      {!confirming && <span className="min-w-0 truncate text-[11px] text-[#8a8175]">{taskCaption(task)}</span>}
-                    </button>
+                    <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                      {renaming === task.id ? (
+                        <input
+                          autoFocus
+                          aria-label="任务名称"
+                          className="min-w-0 flex-1 rounded border border-[#e4d9c8] bg-white px-1 py-0.5 text-sm text-[#1c1915]"
+                          value={draftName}
+                          onChange={(event) => setDraftName(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") commitTaskName(task.id);
+                            if (event.key === "Escape") {
+                              skipRenameBlur.current = true;
+                              setRenaming(null);
+                            }
+                          }}
+                          onBlur={() => commitTaskName(task.id)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          title="点击修改名称"
+                          className="min-w-0 truncate text-left text-sm font-medium text-[#1c1915] hover:underline"
+                          onClick={() => {
+                            setPendingDelete(null);
+                            setRenaming(task.id);
+                            setDraftName(task.title);
+                          }}
+                        >
+                          {task.title}
+                        </button>
+                      )}
+                      {renaming !== task.id && (
+                        <button
+                          type="button"
+                          className="shrink-0"
+                          aria-expanded={open}
+                          aria-label={open ? "收起任务" : "展开任务"}
+                          onClick={() =>
+                            setOpenTasks((current) => (current.includes(task.id) ? current.filter((id) => id !== task.id) : [...current, task.id]))
+                          }
+                        >
+                          <TurnChevron open={open} />
+                        </button>
+                      )}
+                    </div>
+                    {!confirming && task.fileName ? <span className="min-w-0 truncate text-[11px] text-[#8a8175]">{task.fileName}</span> : null}
                     <span className="shrink-0 rounded-full bg-[#e7e1d6] px-1.5 text-[11px] font-medium tabular-nums text-[#5c564e]">{rows.length}</span>
                     {confirming ? (
                       <>
@@ -172,7 +219,7 @@ export function PlannerWorkspace({
         </aside>
       )}
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-    <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
+    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
           <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
@@ -589,21 +636,6 @@ function ContentSizeButton({ expanded, onClick }: { expanded: boolean; onClick: 
       {expanded ? "收起内容" : "展开内容"}
     </button>
   );
-}
-
-function taskCaption(task: ImportTask): string {
-  if (task.fileName) return task.fileName;
-  if (!task.createdAt) return "";
-  const date = new Date(task.createdAt);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
 }
 
 function TurnChevron({ open }: { open: boolean }) {

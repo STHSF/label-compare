@@ -8,7 +8,7 @@ import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@
 import { uid } from "@/lib/prompt/id";
 import { buildChatBody, executeChat, headersToRecord, isAbortError, resolveEndpoint, streamBodyValue } from "@/lib/prompt/request";
 import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage";
-import { parsePlannerJsonl, templateJsonl, type ImportTask, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
+import { formatTaskTitle, parsePlannerJsonl, templateJsonl, type ImportTask, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
 import {
   defaultProfiles,
@@ -374,6 +374,12 @@ export default function Playground() {
     }
   }
 
+  function renameTask(taskId: string, title: string) {
+    const next = title.trim();
+    if (!next) return;
+    setTasks((current) => current.map((task) => (task.id === taskId ? { ...task, title: next } : task)));
+  }
+
   function deleteTask(taskId: string) {
     setPlanCards((current) => current.filter((card) => card.taskId !== taskId));
     setSummaryCards((current) => current.filter((card) => card.taskId !== taskId));
@@ -599,6 +605,7 @@ export default function Playground() {
             summary={summaryCards}
             tasks={tasks}
             onDeleteTask={deleteTask}
+            onRenameTask={renameTask}
             profiles={profiles}
             activeProfileId={activeProfile?.id ?? activeProfileId}
             runningTurnId={runningTurnId}
@@ -729,16 +736,12 @@ export default function Playground() {
 }
 
 function newImportTask(existing: ImportTask[], fileName: string): ImportTask {
-  const used = existing.map((task) => {
-    const match = /^任务 (\d+)$/.exec(task.title);
-    return match ? Number(match[1]) : 0;
-  });
-  const next = Math.max(0, ...used) + 1;
+  const createdAt = new Date().toISOString();
   return {
     id: uid(),
-    title: `任务 ${next}`,
+    title: formatTaskTitle(new Date(createdAt), existing.map((task) => task.title)),
     fileName: fileName.trim(),
-    createdAt: new Date().toISOString(),
+    createdAt,
   };
 }
 

@@ -138,6 +138,27 @@ export function emptyWorkspace(): WorkspaceState {
   return { plan: [], summary: [], tasks: [] };
 }
 
+export function formatTaskTitle(date: Date, taken: string[] = []): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "00";
+  const stamp = `${part("month")}-${part("day")} ${part("hour")}:${part("minute")}`;
+  const base = `任务 ${stamp}`;
+  if (!taken.includes(base)) return base;
+  const withSeconds = `任务 ${stamp}:${part("second")}`;
+  if (!taken.includes(withSeconds)) return withSeconds;
+  let index = 2;
+  while (taken.includes(`${withSeconds}-${index}`)) index += 1;
+  return `${withSeconds}-${index}`;
+}
+
 export function classifyRecord(record: Record<string, unknown>): SectionKind {
   const name = textOf(record.name);
   const code = textOf(record.code);

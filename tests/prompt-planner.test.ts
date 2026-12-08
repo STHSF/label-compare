@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyRecord, endpointCandidates, groupImportedRecords, normalizeWorkspace, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
+import { classifyRecord, endpointCandidates, formatTaskTitle, groupImportedRecords, normalizeWorkspace, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings } from "../src/lib/prompt/types";
 
@@ -252,6 +252,11 @@ test("keeps each import as its own task and folds older cards into one task", ()
   assert.deepEqual(workspace.tasks.map((task) => task.title), ["任务 1", "任务 2"]);
   const groups = groupImportedRecords(workspace.plan, workspace.summary);
   assert.deepEqual(groups.map((group) => group.taskId), ["t1", "t2"]);
+});
+
+test("names a new task with the Shanghai time", () => {
+  assert.equal(formatTaskTitle(new Date("2026-12-08T12:30:00.000Z")), "任务 12-08 20:30");
+  assert.equal(formatTaskTitle(new Date("2026-12-08T12:30:05.000Z"), ["任务 12-08 20:30"]), "任务 12-08 20:30:05");
 });
 
 test("classifies names and does not treat a blank desc url list as endpoints", () => {
