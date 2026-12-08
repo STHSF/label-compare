@@ -11,7 +11,6 @@ import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage"
 import { parsePlannerJsonl, templateJsonl, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
 import {
-  NO_THINKING_NOTE,
   defaultProfiles,
   defaultSettings,
   emptyDraft,
@@ -177,9 +176,7 @@ export default function Playground() {
   const active = rows.length ? selected : null;
   const system = active ? active.system : draft.system;
   const user = active ? active.user : draft.user;
-  const thinking = active ? active.thinking : draft.thinking;
   const output = active ? active.output : draft.output;
-  const status = active ? active.status : draft.status;
   const rowError = active ? active.error : draft.error;
   const shownError = banner || rowError;
 
@@ -528,8 +525,6 @@ export default function Playground() {
   } catch {
     endpoint = "地址未完成";
   }
-
-  const thinkingNote = !running && status === "ok" && !thinking.trim() ? NO_THINKING_NOTE : "";
 
   return (
     <div

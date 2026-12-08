@@ -429,14 +429,19 @@ function ResultColumn({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className="flex min-w-0 flex-1 items-center justify-between text-left text-sm font-medium"
+            className="inline-flex items-center gap-0.5 text-left text-sm font-medium"
             aria-expanded={thinkingOpen}
             onClick={onToggleThinking}
           >
-            <span>思考过程{note ? <span className="ml-2 text-xs font-normal text-[#6d665c]">{note}</span> : null}</span>
-            <span className="text-xs font-normal text-[#6d665c]">{thinkingOpen ? "收起" : "展开"}</span>
+            <span>思考过程</span>
+            <TurnChevron open={thinkingOpen} />
+            <span className="sr-only">{thinkingOpen ? "收起" : "展开"}</span>
           </button>
-          {thinkingOpen && <ContentSizeButton expanded={thinkingExpanded} onClick={onToggleThinkingSize} />}
+          {thinkingOpen && (
+            <div className="ml-auto">
+              <ContentSizeButton expanded={thinkingExpanded} onClick={onToggleThinkingSize} />
+            </div>
+          )}
         </div>
         {thinkingOpen && (
           <textarea
@@ -444,7 +449,7 @@ function ResultColumn({
             className={`${textareaClass} resize-none overflow-y-auto ${thinkingExpanded ? "h-40 min-h-40" : "h-11 min-h-11"} ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
             value={thinking}
             readOnly={readOnly}
-            placeholder={thinkingPlaceholder}
+            placeholder={note || thinkingPlaceholder}
             onChange={(event) => onThinking?.(event.target.value)}
           />
         )}
