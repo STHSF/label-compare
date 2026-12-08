@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import {
@@ -267,21 +267,42 @@ function TurnBlock({
   onRemove?: () => void;
 }) {
   const note = !running && turn.status === "ok" && !turn.thinking.trim() ? NO_THINKING_NOTE : "";
+  const foldable = turnNumber(turn.key) != null;
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (running) setOpen(true);
+  }, [running]);
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">
+        <h3 className="min-w-0 text-sm font-medium">
           {turnLabel(turn.key, index)}
           <span className="ml-2 text-xs font-normal text-[#6d665c]">
             {turnNumber(turn.key) == null ? "user_program / user_prompt" : `${turn.key} · user_program / user_prompt`}
           </span>
+          {!open && <span className="ml-2 truncate text-xs font-normal text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>}
         </h3>
-        {onRemove && (
-          <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
-            删除这条
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {foldable && (
+            <button
+              type="button"
+              className={btnQuiet}
+              aria-expanded={open}
+              disabled={running}
+              onClick={() => setOpen((current) => !current)}
+            >
+              {open ? "收起本轮" : "展开本轮"}
+            </button>
+          )}
+          {onRemove && (
+            <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
+              删除这条
+            </button>
+          )}
+        </div>
       </div>
+      {open && (
+        <>
       <textarea
         className={`${textareaClass} min-h-28 bg-white`}
         value={turn.prompt}
@@ -342,6 +363,8 @@ function TurnBlock({
           onOutput={(value) => onChange({ output: value })}
         />
       </div>
+        </>
+      )}
     </section>
   );
 }
@@ -367,20 +390,30 @@ function ResultColumn({
   onThinking?: (value: string) => void;
   onOutput?: (value: string) => void;
 }) {
+  const [thinkingOpen, setThinkingOpen] = useState(true);
   return (
     <div className="flex flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
       <h4 className="text-sm font-medium">{title}</h4>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        思考过程
-        {note && <span className="text-xs font-normal text-[#6d665c]">{note}</span>}
-        <textarea
-          className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
-          value={thinking}
-          readOnly={readOnly}
-          placeholder={thinkingPlaceholder}
-          onChange={(event) => onThinking?.(event.target.value)}
-        />
-      </label>
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          className="flex items-center justify-between text-left text-sm font-medium"
+          aria-expanded={thinkingOpen}
+          onClick={() => setThinkingOpen((current) => !current)}
+        >
+          <span>思考过程{note ? <span className="ml-2 text-xs font-normal text-[#6d665c]">{note}</span> : null}</span>
+          <span className="text-xs font-normal text-[#6d665c]">{thinkingOpen ? "收起" : "展开"}</span>
+        </button>
+        {thinkingOpen && (
+          <textarea
+            className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+            value={thinking}
+            readOnly={readOnly}
+            placeholder={thinkingPlaceholder}
+            onChange={(event) => onThinking?.(event.target.value)}
+          />
+        )}
+      </div>
       <label className="flex flex-col gap-1 text-sm font-medium">
         output
         <span className="text-xs font-normal text-[#6d665c]">{readOnly ? "导入原文" : "本次调用"}</span>
