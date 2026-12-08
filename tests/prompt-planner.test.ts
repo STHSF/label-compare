@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyRecord, endpointCandidates, parsePlannerEnvelope, redactAuthorization } from "../src/lib/prompt/planner";
+import { RECORD_FIELDS, classifyRecord, endpointCandidates, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint } from "../src/lib/prompt/request";
 
 const sample = {
@@ -46,8 +46,16 @@ const sample = {
   ],
 };
 
-test("splits planner and summary records and keeps every field", () => {
-  const parsed = parsePlannerEnvelope(sample);
+test("reads one JSONL record and two JSONL records with the sample field names", () => {
+  const one = JSON.stringify(sample.data[0]);
+  const single = parsePlannerJsonl(one);
+  assert.equal(single.records.length, 1);
+  assert.equal(single.records[0]?.section, "plan");
+  for (const field of RECORD_FIELDS) {
+    assert.equal(Object.prototype.hasOwnProperty.call(single.records[0]?.fields, field), true, field);
+  }
+  const jsonl = `${JSON.stringify(sample.data[0])}\n${JSON.stringify(sample.data[1])}\n`;
+  const parsed = parsePlannerJsonl(jsonl);
   assert.equal(parsed.records.length, 2);
   assert.equal(parsed.records[0]?.section, "plan");
   assert.equal(parsed.records[1]?.section, "summary");
@@ -61,8 +69,20 @@ test("splits planner and summary records and keeps every field", () => {
   assert.equal(stored.includes("example-token"), false);
 });
 
+test("template JSONL uses the sample fields and an empty Authorization", () => {
+  const lines = templateJsonl().trim().split("\n");
+  assert.equal(lines.length, 2);
+  const first = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
+  assert.deepEqual(Object.keys(first), [...RECORD_FIELDS]);
+  assert.equal((first.modelParams as { headers: { Authorization: string } }).headers.Authorization, "");
+  assert.equal(templateJsonl().includes("Bearer"), false);
+  const parsed = parsePlannerJsonl(templateJsonl());
+  assert.equal(parsed.records[0]?.section, "plan");
+  assert.equal(parsed.records[1]?.section, "summary");
+});
+
 test("seeds endpoint profiles from modelUrl and desc, with empty Authorization", () => {
-  const parsed = parsePlannerEnvelope(sample);
+  const parsed = parsePlannerJsonl(`${JSON.stringify(sample.data[0])}\n${JSON.stringify(sample.data[1])}\n`);
   const urls = parsed.profiles.map((profile) => resolveEndpoint(profile.settings.baseUrl, profile.settings.path));
   assert.ok(urls.includes("http://10.181.64.4/label/v1/chat/completions"));
   assert.ok(urls.includes("http://10.181.64.4/deepseek_v4_flash_plan/v1/chat/completions"));

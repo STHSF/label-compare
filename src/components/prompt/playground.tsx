@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSwitch } from "@/components/app-switch";
-import BatchRail from "@/components/prompt/batch-rail";
 import ConfigDrawer from "@/components/prompt/config-drawer";
 import { PlannerWorkspace } from "@/components/prompt/planner-workspace";
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import { uid } from "@/lib/prompt/id";
 import { buildChatBody, executeChat, headersToRecord, isAbortError, resolveEndpoint, streamBodyValue } from "@/lib/prompt/request";
 import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage";
-import { parsePlannerEnvelope, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
+import { parsePlannerJsonl, templateJsonl, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
 import {
   NO_THINKING_NOTE,
@@ -56,12 +55,10 @@ export default function Playground() {
   const [section, setSection] = useState<SectionKind>("plan");
   const [planCards, setPlanCards] = useState<PlannerCard[]>([]);
   const [summaryCards, setSummaryCards] = useState<PlannerCard[]>([]);
-  const [showBatch, setShowBatch] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [jsonText, setJsonText] = useState("");
   const [runningTurnId, setRunningTurnId] = useState<string | null>(null);
 
-  const fileRef = useRef<HTMLInputElement>(null);
   const jsonRef = useRef<HTMLInputElement>(null);
   const planRef = useRef(planCards);
   const summaryRef = useRef(summaryCards);
@@ -364,7 +361,6 @@ export default function Playground() {
       setFileName(file.name);
       setQuery("");
       setBanner("");
-      setShowBatch(true);
       setNotice(`已导入 ${next.length} 条`);
     } catch (error) {
       setBanner(error instanceof Error ? error.message : "导入失败");
@@ -380,11 +376,11 @@ export default function Playground() {
   }
 
   function applyPlannerText(text: string) {
-    let parsed: ReturnType<typeof parsePlannerEnvelope>;
+    let parsed: ReturnType<typeof parsePlannerJsonl>;
     try {
-      parsed = parsePlannerEnvelope(JSON.parse(text) as unknown);
+      parsed = parsePlannerJsonl(text);
     } catch (error) {
-      setBanner(error instanceof Error ? error.message : "JSON 无法解析");
+      setBanner(error instanceof Error ? error.message : "JSONL 无法解析");
       return;
     }
     const plan = parsed.records.filter((record) => record.section === "plan");
@@ -404,7 +400,6 @@ export default function Playground() {
       return next;
     });
     if (parsed.primaryProfileId) setActiveProfileId(parsed.primaryProfileId);
-    setShowBatch(false);
     setJsonOpen(false);
     setJsonText("");
     setBanner("");
@@ -419,23 +414,18 @@ export default function Playground() {
     try {
       applyPlannerText(await file.text());
     } catch (error) {
-      setBanner(error instanceof Error ? error.message : "无法读取 JSON");
+      setBanner(error instanceof Error ? error.message : "无法读取 JSONL");
     }
   }
 
   function stageFile(file: File | undefined) {
     if (!file) return;
     const name = file.name.toLowerCase();
-    if (name.endsWith(".json")) {
+    if (name.endsWith(".jsonl") || name.endsWith(".txt")) {
       void importJsonFile(file);
       return;
     }
-    if (!name.endsWith(".csv") && !name.endsWith(".txt") && !name.endsWith(".xlsx") && !name.endsWith(".xls")) {
-      setBanner("请上传 JSON、CSV 或 Excel");
-      return;
-    }
-    if (rows.length) setDialog({ type: "replace", file });
-    else void importFile(file);
+    setBanner("请上传 JSONL 文件，每行一条记录");
   }
 
   function patchTurn(kind: SectionKind, cardId: string, turnId: string, partial: Partial<PromptTurn>) {
@@ -569,21 +559,15 @@ export default function Playground() {
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <button type="button" className={btnSecondary} onClick={() => jsonRef.current?.click()}>
-            导入 JSON
+            导入 JSONL
           </button>
           <button type="button" className={btnSecondary} onClick={() => setJsonOpen(true)}>
-            粘贴 JSON
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => setShowBatch((current) => !current)}>
-            {showBatch ? "返回规划/总结" : "批量表格"}
-          </button>
-          <button type="button" className={btnSecondary} onClick={() => fileRef.current?.click()}>
-            导入表格
+            粘贴 JSONL
           </button>
           <button
             type="button"
             className={btnSecondary}
-            onClick={() => downloadText("提示词调用-模板.csv", templateCsv(), "text/csv;charset=utf-8")}
+            onClick={() => downloadText("提示词调用-模板.jsonl", templateJsonl(), "application/x-ndjson;charset=utf-8")}
           >
             下载模板
           </button>
@@ -594,7 +578,7 @@ export default function Playground() {
         <input
           ref={jsonRef}
           type="file"
-          accept=".json,application/json"
+          accept=".jsonl,.txt,application/x-ndjson,text/plain"
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -602,60 +586,12 @@ export default function Playground() {
             if (file) void importJsonFile(file);
           }}
         />
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".csv,.txt,.xlsx,.xls,text/csv"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            stageFile(file);
-          }}
-        />
       </header>
 
       {persistWarn && <div className="bg-amber-50 px-4 py-1.5 text-xs text-amber-900">{persistWarn}</div>}
 
-      {rows.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#e4d9c8] bg-[#fbf7f0]/70 px-4 py-2">
-          <span className="text-sm text-[#6d665c]">{fileName || "未命名表格"}</span>
-          <label className="ml-auto flex items-center gap-1.5 text-sm text-[#6d665c]">
-            并发
-            <select
-              className="h-8 rounded-md border border-[#e4d9c8] bg-white px-2 text-sm text-[#1c1915]"
-              value={concurrency}
-              disabled={Boolean(running)}
-              onChange={(event) => setConcurrency(Number(event.target.value))}
-            >
-              <option value={1}>1</option>
-              <option value={2}>2</option>
-              <option value={3}>3</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
-            <input
-              type="checkbox"
-              checked={stopOnError}
-              disabled={Boolean(running)}
-              onChange={(event) => setStopOnError(event.target.checked)}
-            />
-            遇错即停
-          </label>
-          <button type="button" className={btnSecondary} disabled={Boolean(running) || remaining === 0} onClick={() => void runBatch()}>
-            {running?.mode === "batch" ? `批量进行中 ${running.done}/${running.total}` : `批量调用（剩余 ${remaining}）`}
-          </button>
-          <button type="button" className={btnSecondary} disabled={!rows.length} onClick={exportCsv}>
-            导出 CSV
-          </button>
-          <button type="button" className={btnSecondary} disabled={Boolean(running)} onClick={() => setDialog({ type: "exit" })}>
-            退出批量
-          </button>
-        </div>
-      )}
 
-      {!showBatch && (
-        <main className="min-h-0 flex-1 overflow-auto">
+      <main className="min-h-0 flex-1 overflow-auto">
           <PlannerWorkspace
             section={section}
             plan={planCards}
@@ -669,179 +605,10 @@ export default function Playground() {
             onCancel={cancel}
           />
         </main>
-      )}
-      {showBatch && (
-      <div className="flex min-h-0 flex-1 max-[960px]:flex-col">
-        {rows.length > 0 && (
-          <BatchRail
-            rows={rows}
-            visible={visibleRows}
-            selectedId={selectedId}
-            query={query}
-            fileName={fileName}
-            onQuery={setQuery}
-            onSelect={setSelectedId}
-          />
-        )}
-        <main className="min-h-0 flex-1 overflow-auto">
-          <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-[#e4d9c8] bg-[#fbf7f0] px-3 py-2 text-sm">
-              <span className="min-w-0 truncate text-[#6d665c]" title={endpoint}>
-                接口 <span className="text-[#1c1915]">{endpoint}</span>
-              </span>
-              <span className={settings.model.trim() ? "text-[#1c1915]" : "text-[#9f2d20]"}>
-                模型 {settings.model.trim() || "未填写"}
-              </span>
-              <span className="text-[#6d665c]">流式 {JSON.stringify(streamBodyValue(settings))}</span>
-              <span className="text-[#6d665c]">enable_thinking {settings.enableThinking ? "true" : "false"}</span>
-              {hasProxy && <span className="text-[#6d665c]">代理 {settings.useProxy ? "开" : "关"}</span>}
-              <button type="button" className={`${btnQuiet} ml-auto`} onClick={() => setConfigOpen(true)}>
-                编辑配置
-              </button>
-            </div>
-
-            {active && (
-              <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-                <label className="block text-xs text-[#6d665c]">
-                  traceid
-                  <input
-                    className={`${inputClass} mt-1`}
-                    value={active.traceid}
-                    onChange={(event) => editActive({ traceid: event.target.value })}
-                  />
-                </label>
-                <label className="block text-xs text-[#6d665c]">
-                  用户问
-                  <input
-                    className={`${inputClass} mt-1`}
-                    value={active.question}
-                    placeholder="列表里显示的短问题，不发给模型"
-                    onChange={(event) => editActive({ question: event.target.value })}
-                  />
-                </label>
-              </div>
-            )}
-
-            <div className="grid gap-3 lg:grid-cols-2">
-              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-                系统提示词
-                <textarea
-                  data-testid="system-prompt"
-                  className={`${textareaClass} min-h-[148px]`}
-                  value={system}
-                  disabled={Boolean(running)}
-                  placeholder="可选。留空则不传 system 消息。"
-                  onChange={(event) => editActive({ system: event.target.value })}
-                />
-              </label>
-              <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-                用户提示词
-                <textarea
-                  data-testid="user-prompt"
-                  className={`${textareaClass} min-h-[148px]`}
-                  value={user}
-                  disabled={Boolean(running)}
-                  placeholder="发给模型的 user 消息。"
-                  onChange={(event) => editActive({ user: event.target.value })}
-                />
-              </label>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
-                模型版本
-                <select
-                  aria-label="模型版本"
-                  data-testid="model-version"
-                  className="h-10 max-w-56 rounded-md border border-[#e4d9c8] bg-white px-2 text-sm text-[#1c1915]"
-                  value={activeProfile?.id ?? ""}
-                  disabled={Boolean(running)}
-                  onChange={(event) => selectProfile(event.target.value)}
-                >
-                  {profiles.map((profile) => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.name.trim() || "未命名"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" className={btnPrimary} data-testid="run" disabled={Boolean(running)} onClick={() => void runCurrent()}>
-                {running?.mode === "single" && <span className="prompt-spinner" aria-hidden />}
-                {running?.mode === "single" ? "生成中" : "模型调用"}
-              </button>
-              {running && (
-                <button type="button" className={btnSecondary} onClick={cancel}>
-                  取消
-                </button>
-              )}
-              {active && (active.output || active.thinking) && !running && (
-                <button
-                  type="button"
-                  className={btnQuiet}
-                  onClick={() => dispatchRows({ type: "patch", id: active.id, patch: { thinking: "", output: "", status: "idle", error: "" } })}
-                >
-                  清空本条结果
-                </button>
-              )}
-              <span className="text-sm text-[#6d665c]">
-                {running?.mode === "single" && "正在生成…"}
-                {running?.mode === "batch" && `批量进行中 ${running.done}/${running.total}。已发出的请求会跑完。`}
-                {!running && status === "cancelled" && "已取消，已生成的片段仍保留。"}
-                {!running && status === "ok" && active && "已写回当前行。"}
-                {!running && status === "ok" && !active && "完成。"}
-                {!running && !statusNote(status) && <span className="text-[#6d665c]">Ctrl+Enter 也可调用</span>}
-              </span>
-            </div>
-
-            {shownError && (
-              <div role="alert" className="rounded-md border border-rose-200 bg-[#f8e8e4] px-3 py-2 text-sm text-[#9f2d20]">
-                <div className="mb-1 flex items-center justify-between gap-2">
-                  <strong className="font-medium">调用失败</strong>
-                  <button
-                    type="button"
-                    className={btnQuiet}
-                    onClick={() => {
-                      setBanner("");
-                      if (rowError) editActive({ error: "", status: "idle" });
-                    }}
-                  >
-                    关闭
-                  </button>
-                </div>
-                <pre className="whitespace-pre-wrap font-sans">{shownError}</pre>
-              </div>
-            )}
-
-            <div className="grid gap-3 lg:grid-cols-2">
-              <ResultBox
-                label="思考过程"
-                testId="thinking"
-                value={thinking}
-                note={thinkingNote}
-                placeholder="若接口返回推理字段，或正文含 <think> 标签，会显示在这里。"
-                disabled={Boolean(running)}
-                onChange={(value) => editActive({ thinking: value })}
-                onCopy={() => copyText(thinking, setNotice)}
-              />
-              <ResultBox
-                label="output"
-                hint="最终回答"
-                testId="output"
-                value={output}
-                placeholder="模型的最终回答会显示在这里。"
-                disabled={Boolean(running)}
-                onChange={(value) => editActive({ output: value })}
-                onCopy={() => copyText(output, setNotice)}
-              />
-            </div>
-          </div>
-        </main>
-      </div>
-      )}
 
       {dragOver && (
         <div className="pointer-events-none fixed inset-0 z-30 grid place-items-center bg-[#1c1915]/20">
-          <div className="rounded-lg bg-[#fbf7f0] px-6 py-4 text-sm shadow">松开以导入 JSON、CSV 或 Excel</div>
+          <div className="rounded-lg bg-[#fbf7f0] px-6 py-4 text-sm shadow">松开以导入 JSONL，每行一条记录</div>
         </div>
       )}
 
@@ -851,8 +618,8 @@ export default function Playground() {
           profiles={profiles}
           activeId={activeProfile?.id ?? ""}
           settings={settings}
-          systemPrompt={showBatch ? system : (section === "plan" ? planCards : summaryCards)[0]?.sysPrompt ?? ""}
-          userPrompt={showBatch ? user : (section === "plan" ? planCards : summaryCards)[0]?.turns[0]?.prompt ?? ""}
+          systemPrompt={(section === "plan" ? planCards : summaryCards)[0]?.sysPrompt ?? ""}
+          userPrompt={(section === "plan" ? planCards : summaryCards)[0]?.turns[0]?.prompt ?? ""}
           onClose={() => setConfigOpen(false)}
           onSelect={selectProfile}
           onRename={renameProfile}
@@ -865,12 +632,12 @@ export default function Playground() {
       {jsonOpen && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#1c1915]/40 p-4">
           <div className="flex max-h-[80vh] w-full max-w-xl flex-col gap-3 rounded-lg border border-[#e4d9c8] bg-[#fbf7f0] p-5 shadow-xl">
-            <h2 className="text-base font-medium">粘贴配置 JSON</h2>
-            <p className="text-sm text-[#6d665c]">粘贴包含 data 数组的接口响应。Authorization 会被清空，不会保存密钥。</p>
+            <h2 className="text-base font-medium">粘贴 JSONL</h2>
+            <p className="text-sm text-[#6d665c]">每行一条记录，可以只有一行。字段与示例一致：code、name、desc、version、sysPrompt、userPrompt、isUse、lastNode、modelUrl、modelParams、testUrl、relatedCorpus、category、createDate、updateDate。Authorization 会被清空。</p>
             <textarea
               className={`${textareaClass} min-h-48 font-mono text-xs`}
               value={jsonText}
-              placeholder='{"success":true,"data":[...]}'
+              placeholder={'{"code":"planner-label","name":"规划模型","sysPrompt":"...","userPrompt":"...","modelUrl":"http://..."}'}
               onChange={(event) => setJsonText(event.target.value)}
             />
             <div className="flex justify-end gap-2">

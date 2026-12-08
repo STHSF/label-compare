@@ -28,6 +28,25 @@ export type WorkspaceState = {
   summary: PlannerCard[];
 };
 
+/** Field names on each JSONL record, in the sample's order. */
+export const RECORD_FIELDS = [
+  "code",
+  "name",
+  "desc",
+  "version",
+  "sysPrompt",
+  "userPrompt",
+  "isUse",
+  "lastNode",
+  "modelUrl",
+  "modelParams",
+  "testUrl",
+  "relatedCorpus",
+  "category",
+  "createDate",
+  "updateDate",
+] as const;
+
 export const FIELD_LABELS: Record<string, string> = {
   code: "编码",
   name: "名称",
@@ -46,7 +65,7 @@ export const FIELD_LABELS: Record<string, string> = {
   updateDate: "更新时间",
 };
 
-const FIELD_ORDER = Object.keys(FIELD_LABELS);
+const FIELD_ORDER: string[] = [...RECORD_FIELDS];
 
 export function blankTurn(prompt = "", profileId: string | null = null): PromptTurn {
   return { id: uid(), prompt, thinking: "", output: "", status: "idle", error: "", profileId };
@@ -198,14 +217,82 @@ export type ParsedEnvelope = {
   authStripped: boolean;
 };
 
-export function parsePlannerEnvelope(input: unknown): ParsedEnvelope {
-  if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("JSON 需要是对象，并包含 data 数组");
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function recordsFromLine(value: unknown, lineNo: number): Record<string, unknown>[] {
+  if (Array.isArray(value)) {
+    return value.filter(isRecord);
   }
-  const root = input as Record<string, unknown>;
-  const data = root.data;
-  if (!Array.isArray(data)) throw new Error("没有找到 data 数组");
-  if (!data.length) throw new Error("data 里没有记录");
+  if (!isRecord(value)) throw new Error(`第 ${lineNo} 行不是一条记录`);
+  if (Array.isArray(value.data)) return value.data.filter(isRecord);
+  return [value];
+}
+
+export function parsePlannerJsonl(text: string): ParsedEnvelope {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) throw new Error("JSONL 是空的");
+  const items: Record<string, unknown>[] = [];
+  lines.forEach((line, index) => {
+    let value: unknown;
+    try {
+      value = JSON.parse(line) as unknown;
+    } catch {
+      throw new Error(`第 ${index + 1} 行不是一条完整的 JSON 记录`);
+    }
+    items.push(...recordsFromLine(value, index + 1));
+  });
+  if (!items.length) throw new Error("JSONL 里没有记录");
+  return parsePlannerRecords(items);
+}
+
+export function templateJsonl(): string {
+  const sharedParams = {
+    model: "deepseek-v4-flash",
+    provider: "qwen-provider",
+    temperature: 0.01,
+    maxTokens: 4096,
+    contextWindow: 262144,
+    clientType: "stream",
+    connectTimeout: 5000,
+    readTimeout: 180000,
+    chat_template_kwargs: { enable_thinking: false },
+    headers: { Authorization: "" },
+    fallback: ["step1e-stream"],
+  };
+  const plan = {
+    code: "planner-label",
+    name: "规划模型",
+    desc: "主接口：http://10.181.64.4/label/v1/chat/completions",
+    version: 1,
+    sysPrompt: "你是规划模块",
+    userPrompt: "##用户问题:\n",
+    isUse: false,
+    lastNode: null,
+    modelUrl: "http://10.181.64.4/label/v1/chat/completions",
+    modelParams: sharedParams,
+    testUrl: null,
+    relatedCorpus: null,
+    category: null,
+    createDate: "",
+    updateDate: "",
+  };
+  const summary = {
+    ...plan,
+    code: "summary-label",
+    name: "总结模型",
+    desc: "总结接口：http://10.181.64.4/summary/v1/chat/completions",
+    sysPrompt: "你负责总结",
+    userPrompt: "请总结",
+    modelUrl: "http://10.181.64.4/summary/v1/chat/completions",
+    modelParams: { ...sharedParams, model: "summary-model" },
+  };
+  return `${JSON.stringify(plan)}\n${JSON.stringify(summary)}\n`;
+}
+
+export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnvelope {
+  if (!data.length) throw new Error("JSONL 里没有记录");
   const records: PlannerCard[] = [];
   const profiles: ModelProfile[] = [];
   let authStripped = false;
@@ -230,7 +317,7 @@ export function parsePlannerEnvelope(input: unknown): ParsedEnvelope {
       authStripped: redacted.stripped,
     });
   }
-  if (!records.length) throw new Error("data 里没有可用记录");
+  if (!records.length) throw new Error("JSONL 里没有可用记录");
   return { records, profiles, primaryProfileId, authStripped };
 }
 
