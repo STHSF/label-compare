@@ -218,91 +218,121 @@ export function PlannerWorkspace({
           </ul>
         </aside>
       )}
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-    <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 px-4 py-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
-          <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
-          <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
-          <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
-        </div>
-        <button type="button" className={`${btnSecondary} ml-auto shrink-0`} onClick={() => setExpandAll((current) => current + 1)}>
-          全部展开
-        </button>
-      </div>
-
-      {records.length > 0 && !selectedCard && (
-        <p className="text-sm text-[#6d665c]">这条记录没有{section === "plan" ? "规划" : "总结"}内容。</p>
-      )}
-
-      {shown.map((card) => (
-        <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
-          {card.imported && Object.keys(card.fields).length > 0 ? (
-            <details
-              className="rounded-md border border-[#e4d9c8] bg-white px-3 py-2"
-              open={extrasOpen}
-              onToggle={(event) => setExtrasOpen(event.currentTarget.open)}
-            >
-              <summary className="cursor-pointer text-sm text-[#6d665c]">其他字段</summary>
-              <div className="mt-2">
-                <RecordFields card={card} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="shrink-0 border-b border-[#e4d9c8] bg-[#f3efe6] px-4 py-3">
+          <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
+                <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
+                <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
+                <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
               </div>
-            </details>
-          ) : null}
-          {card.imported ? null : (
-            <p className="text-sm text-[#6d665c]">
-              {section === "plan"
-                ? "还没有规划内容。导入 JSONL 后，每行的 plan.system_program（或 system_prompt）和 turn1、turn2… 会显示在这里。"
-                : "还没有总结内容。导入后，summary 上的 system_program 和 user_program 会显示成一段，而不是 Turn 1、Turn 2。"}
-            </p>
-          )}
+              <button type="button" className={`${btnSecondary} ml-auto shrink-0`} onClick={() => setExpandAll((current) => current + 1)}>
+                全部展开
+              </button>
+            </div>
+            {records.length > 0 && !selectedCard && (
+              <p className="text-sm text-[#6d665c]">这条记录没有{section === "plan" ? "规划" : "总结"}内容。</p>
+            )}
+            {shown.map((card) =>
+              cardAbovePrompt(card) ? (
+                <div key={`${card.id}-above`} className="rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
+                  <CardAbovePrompt card={card} section={section} extrasOpen={extrasOpen} onExtrasToggle={setExtrasOpen} />
+                </div>
+              ) : null,
+            )}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 px-4 py-4">
+            {shown.map((card) => (
+              <article
+                key={card.id}
+                className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3"
+              >
+                <SystemPromptField
+                  field={card.systemField}
+                  value={card.sysPrompt}
+                  disabled={runningTurnId !== null}
+                  expandAll={expandAll}
+                  onChange={(value) => updateCard(card.id, (current) => ({ ...current, sysPrompt: value }))}
+                />
 
-          <SystemPromptField
-            field={card.systemField}
-            value={card.sysPrompt}
-            disabled={runningTurnId !== null}
-            expandAll={expandAll}
-            onChange={(value) => updateCard(card.id, (current) => ({ ...current, sysPrompt: value }))}
-          />
+                {card.turns.map((turn, index) => (
+                  <TurnBlock
+                    key={turn.id}
+                    index={index}
+                    turn={turn}
+                    profiles={profiles}
+                    activeProfileId={activeProfileId}
+                    running={runningTurnId === turn.id}
+                    busy={runningTurnId !== null}
+                    expandAll={expandAll}
+                    onChange={(patch) =>
+                      updateCard(card.id, (current) => ({
+                        ...current,
+                        turns: current.turns.map((item) => (item.id === turn.id ? { ...item, ...patch } : item)),
+                      }))
+                    }
+                    onRun={() => onRun(section, card.id, turn.id)}
+                    onCancel={onCancel}
+                  />
+                ))}
 
-          {card.turns.map((turn, index) => (
-            <TurnBlock
-              key={turn.id}
-              index={index}
-              turn={turn}
-              profiles={profiles}
-              activeProfileId={activeProfileId}
-              running={runningTurnId === turn.id}
-              busy={runningTurnId !== null}
-              expandAll={expandAll}
-              onChange={(patch) =>
-                updateCard(card.id, (current) => ({
-                  ...current,
-                  turns: current.turns.map((item) => (item.id === turn.id ? { ...item, ...patch } : item)),
-                }))
-              }
-              onRun={() => onRun(section, card.id, turn.id)}
-              onCancel={onCancel}
-            />
-          ))}
-
-          <button
-            type="button"
-            className={btnSecondary}
-            disabled={runningTurnId !== null}
-            onClick={() =>
-              updateCard(card.id, (current) => ({
-                ...current,
-                turns: [...current.turns, blankTurn("", activeProfileId, nextTurnKey(current.turns))],
-              }))
-            }
-          >
-            添加用户提示词
-          </button>
-        </article>
-      ))}
-    </div>
+                <button
+                  type="button"
+                  className={btnSecondary}
+                  disabled={runningTurnId !== null}
+                  onClick={() =>
+                    updateCard(card.id, (current) => ({
+                      ...current,
+                      turns: [...current.turns, blankTurn("", activeProfileId, nextTurnKey(current.turns))],
+                    }))
+                  }
+                >
+                  添加用户提示词
+                </button>
+              </article>
+            ))}
+          </div>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function cardAbovePrompt(card: PlannerCard): boolean {
+  return !card.imported || Object.keys(card.fields).length > 0;
+}
+
+function CardAbovePrompt({
+  card,
+  section,
+  extrasOpen,
+  onExtrasToggle,
+}: {
+  card: PlannerCard;
+  section: SectionKind;
+  extrasOpen: boolean;
+  onExtrasToggle: (open: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      {card.imported && Object.keys(card.fields).length > 0 ? (
+        <details className="rounded-md border border-[#e4d9c8] bg-white px-3 py-2" open={extrasOpen} onToggle={(event) => onExtrasToggle(event.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm text-[#6d665c]">其他字段</summary>
+          <div className="mt-2 max-h-48 overflow-auto">
+            <RecordFields card={card} />
+          </div>
+        </details>
+      ) : null}
+      {card.imported ? null : (
+        <p className="text-sm text-[#6d665c]">
+          {section === "plan"
+            ? "还没有规划内容。导入 JSONL 后，每行的 plan.system_program（或 system_prompt）和 turn1、turn2… 会显示在这里。"
+            : "还没有总结内容。导入后，summary 上的 system_program 和 user_program 会显示成一段，而不是 Turn 1、Turn 2。"}
+        </p>
+      )}
     </div>
   );
 }
