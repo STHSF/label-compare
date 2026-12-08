@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { btnPrimary, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
+import { btnPrimary, btnSecondary, textareaClass } from "@/components/prompt/ui";
 import {
   FIELD_LABELS,
   blankCard,
@@ -429,12 +429,12 @@ function TurnBlock({
         placeholder="发给模型的 user 消息。可以改模板，并填上用户问题。"
         onChange={(event) => onChange({ prompt: event.target.value, error: "", status: turn.status === "error" ? "idle" : turn.status })}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex shrink-0 flex-nowrap items-center gap-1.5 whitespace-nowrap text-sm text-[#6d665c]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-[#6d665c]">
           模型版本
           <select
             aria-label={`${turnLabel(turn.key, index)} 的模型版本`}
-            className={`${inputClass} h-10 w-56 shrink-0`}
+            className="h-10 w-56 shrink-0 rounded-md border border-[#e4d9c8] bg-white px-2.5 text-sm text-[#1c1915] outline-none focus:border-[#1e3a5f]"
             value={turn.profileId || activeProfileId}
             disabled={busy}
             onChange={(event) => onChange({ profileId: event.target.value })}
@@ -446,11 +446,11 @@ function TurnBlock({
             ))}
           </select>
         </label>
-        <button type="button" className={btnPrimary} disabled={busy} onClick={onRun}>
+        <button type="button" className={`${btnPrimary} shrink-0`} disabled={busy} onClick={onRun}>
           {running && <span className="prompt-spinner" aria-hidden />}
           {running ? "生成中" : "模型调用"}
         </button>
-        <span className="text-xs text-[#6d665c]">只发送本段系统提示词和本轮用户提示词</span>
+        <span className="min-w-0 text-xs leading-5 text-[#6d665c]">只发送本段系统提示词和本轮用户提示词</span>
         {running && (
           <button type="button" className={btnSecondary} onClick={onCancel}>
             取消
@@ -462,7 +462,7 @@ function TurnBlock({
           {turn.error}
         </p>
       )}
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-3 lg:grid-cols-2">
         <ResultColumn
           title="原始"
           thinking={turn.originalThinking}
@@ -534,7 +534,7 @@ function ResultColumn({
   onOutput?: (value: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
+    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
       <h4 className="text-sm font-medium">{title}</h4>
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
