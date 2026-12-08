@@ -8,7 +8,7 @@ import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@
 import { uid } from "@/lib/prompt/id";
 import { buildChatBody, executeChat, headersToRecord, isAbortError, resolveEndpoint, streamBodyValue } from "@/lib/prompt/request";
 import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage";
-import { parsePlannerJsonl, templateJsonl, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
+import { parsePlannerJsonl, templateJsonl, type ImportTask, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
 import {
   defaultProfiles,
@@ -54,6 +54,7 @@ export default function Playground() {
   const [section, setSection] = useState<SectionKind>("plan");
   const [planCards, setPlanCards] = useState<PlannerCard[]>([]);
   const [summaryCards, setSummaryCards] = useState<PlannerCard[]>([]);
+  const [tasks, setTasks] = useState<ImportTask[]>([]);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [jsonText, setJsonText] = useState("");
   const [runningTurnId, setRunningTurnId] = useState<string | null>(null);
@@ -131,6 +132,7 @@ export default function Playground() {
       setFileName(loaded.fileName);
       setPlanCards(loaded.workspace.plan);
       setSummaryCards(loaded.workspace.summary);
+      setTasks(loaded.workspace.tasks);
       setConcurrency(loaded.concurrency);
       setStopOnError(loaded.stopOnError);
       const active = loaded.profiles.find((profile) => profile.id === loaded.activeProfileId) ?? loaded.profiles[0];
@@ -153,7 +155,7 @@ export default function Playground() {
       fileName,
       concurrency,
       stopOnError,
-      workspace: { plan: planCards, summary: summaryCards },
+      workspace: { plan: planCards, summary: summaryCards, tasks },
     };
     const timer = window.setTimeout(() => {
       const result = saveState(snapshot);
@@ -162,7 +164,7 @@ export default function Playground() {
       );
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [hydrated, profiles, activeProfileId, activeProfile, draft, rows, selectedId, fileName, concurrency, stopOnError, planCards, summaryCards]);
+  }, [hydrated, profiles, activeProfileId, activeProfile, draft, rows, selectedId, fileName, concurrency, stopOnError, planCards, summaryCards, tasks]);
 
   useEffect(() => {
     if (!notice) return;
@@ -372,7 +374,14 @@ export default function Playground() {
     }
   }
 
-  function applyPlannerText(text: string) {
+  function deleteTask(taskId: string) {
+    setPlanCards((current) => current.filter((card) => card.taskId !== taskId));
+    setSummaryCards((current) => current.filter((card) => card.taskId !== taskId));
+    setTasks((current) => current.filter((task) => task.id !== taskId));
+    setNotice("已删除该任务");
+  }
+
+  function applyPlannerText(text: string, sourceName = "") {
     let parsed: ReturnType<typeof parsePlannerJsonl>;
     try {
       parsed = parsePlannerJsonl(text);
@@ -380,10 +389,13 @@ export default function Playground() {
       setBanner(error instanceof Error ? error.message : "JSONL 无法解析");
       return;
     }
-    const plan = parsed.records.filter((record) => record.section === "plan");
-    const summary = parsed.records.filter((record) => record.section === "summary");
-    if (plan.length) setPlanCards(plan);
-    if (summary.length) setSummaryCards(summary);
+    const task = newImportTask(tasks, sourceName);
+    const stamp = (card: PlannerCard): PlannerCard => ({ ...card, taskId: task.id });
+    const plan = parsed.records.filter((record) => record.section === "plan").map(stamp);
+    const summary = parsed.records.filter((record) => record.section === "summary").map(stamp);
+    setPlanCards((current) => [...current, ...plan]);
+    setSummaryCards((current) => [...current, ...summary]);
+    setTasks((current) => [...current, task]);
     setSection(plan.length ? "plan" : "summary");
     setProfiles((current) => {
       const seen = new Set(current.map(profileUrl));
@@ -397,19 +409,20 @@ export default function Playground() {
       return next;
     });
     if (parsed.primaryProfileId) setActiveProfileId(parsed.primaryProfileId);
+    const lineCount = new Set(parsed.records.map((record) => record.lineId)).size;
     setJsonOpen(false);
     setJsonText("");
     setBanner("");
     setNotice(
       parsed.authStripped
-        ? `已导入 ${parsed.records.length} 条，文件中的 Authorization 已清空`
-        : `已导入 ${parsed.records.length} 条`,
+        ? `已新建${task.title}，${lineCount} 条，文件中的 Authorization 已清空`
+        : `已新建${task.title}，${lineCount} 条`,
     );
   }
 
   async function importJsonFile(file: File) {
     try {
-      applyPlannerText(await file.text());
+      applyPlannerText(await file.text(), file.name);
     } catch (error) {
       setBanner(error instanceof Error ? error.message : "无法读取 JSONL");
     }
@@ -584,6 +597,8 @@ export default function Playground() {
             section={section}
             plan={planCards}
             summary={summaryCards}
+            tasks={tasks}
+            onDeleteTask={deleteTask}
             profiles={profiles}
             activeProfileId={activeProfile?.id ?? activeProfileId}
             runningTurnId={runningTurnId}
@@ -711,6 +726,20 @@ export default function Playground() {
       )}
     </div>
   );
+}
+
+function newImportTask(existing: ImportTask[], fileName: string): ImportTask {
+  const used = existing.map((task) => {
+    const match = /^任务 (\d+)$/.exec(task.title);
+    return match ? Number(match[1]) : 0;
+  });
+  const next = Math.max(0, ...used) + 1;
+  return {
+    id: uid(),
+    title: `任务 ${next}`,
+    fileName: fileName.trim(),
+    createdAt: new Date().toISOString(),
+  };
 }
 
 function statusNote(status: Draft["status"]): boolean {

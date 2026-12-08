@@ -16,10 +16,19 @@ export type PromptTurn = {
   profileId: string | null;
 };
 
+export type ImportTask = {
+  id: string;
+  title: string;
+  fileName: string;
+  createdAt: string;
+};
+
 export type PlannerCard = {
   id: string;
   /** Same value on the plan and summary cards that came from one JSONL line. */
   lineId: string;
+  /** Same value on every card from one JSONL import. */
+  taskId: string;
   section: SectionKind;
   traceid: string;
   imported: boolean;
@@ -33,6 +42,7 @@ export type PlannerCard = {
 export type WorkspaceState = {
   plan: PlannerCard[];
   summary: PlannerCard[];
+  tasks: ImportTask[];
 };
 
 /** Field names on each JSONL record, in the sample's order. */
@@ -112,6 +122,7 @@ export function blankCard(section: SectionKind): PlannerCard {
   return {
     id: uid(),
     lineId: "",
+    taskId: "",
     section,
     traceid: "",
     imported: false,
@@ -124,7 +135,7 @@ export function blankCard(section: SectionKind): PlannerCard {
 }
 
 export function emptyWorkspace(): WorkspaceState {
-  return { plan: [], summary: [] };
+  return { plan: [], summary: [], tasks: [] };
 }
 
 export function classifyRecord(record: Record<string, unknown>): SectionKind {
@@ -377,6 +388,7 @@ function cardFromStage(
   return {
     id: uid(),
     lineId,
+    taskId: "",
     section,
     traceid,
     imported: true,
@@ -403,6 +415,7 @@ function cardFromSummary(
   return {
     id: uid(),
     lineId,
+    taskId: "",
     section: "summary",
     traceid,
     imported: true,
@@ -423,6 +436,7 @@ function fallbackCard(record: Record<string, unknown>, lineId: string, profileId
   return {
     id: uid(),
     lineId,
+    taskId: "",
     section: "plan",
     traceid: textOf(record.trace_id) || textOf(record.traceid),
     imported: true,
@@ -542,6 +556,7 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
   return {
     id: record.id,
     lineId: typeof record.lineId === "string" ? record.lineId : "",
+    taskId: typeof record.taskId === "string" ? record.taskId : "",
     section,
     traceid: typeof record.traceid === "string" ? record.traceid : "",
     imported: record.imported === true,
@@ -563,6 +578,7 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
 
 export type ImportedRecord = {
   lineId: string;
+  taskId: string;
   traceid: string;
   question: string;
   time: string;
@@ -578,7 +594,7 @@ export function groupImportedRecords(plan: PlannerCard[], summary: PlannerCard[]
     const lineId = card.lineId || card.id;
     let group = groups.get(lineId);
     if (!group) {
-      group = { lineId, traceid: "", question: "", time: "", plan: null, summary: null };
+      group = { lineId, taskId: card.taskId, traceid: "", question: "", time: "", plan: null, summary: null };
       groups.set(lineId, group);
       order.push(lineId);
     }
@@ -593,14 +609,40 @@ export function groupImportedRecords(plan: PlannerCard[], summary: PlannerCard[]
   return order.map((lineId) => groups.get(lineId)!);
 }
 
+function normalizeTask(value: unknown): ImportTask | null {
+  if (!isRecord(value) || typeof value.id !== "string" || !value.id) return null;
+  return {
+    id: value.id,
+    title: typeof value.title === "string" && value.title.trim() ? value.title : "任务",
+    fileName: typeof value.fileName === "string" ? value.fileName : "",
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : "",
+  };
+}
+
 export function normalizeWorkspace(value: unknown): WorkspaceState {
   const empty = emptyWorkspace();
   if (!value || typeof value !== "object" || Array.isArray(value)) return empty;
   const record = value as Record<string, unknown>;
-  return {
-    plan: Array.isArray(record.plan) ? record.plan.map((item) => normalizeCard(item, "plan")).filter((item): item is PlannerCard => Boolean(item)) : [],
-    summary: Array.isArray(record.summary)
-      ? record.summary.map((item) => normalizeCard(item, "summary")).filter((item): item is PlannerCard => Boolean(item))
-      : [],
-  };
+  const plan = Array.isArray(record.plan) ? record.plan.map((item) => normalizeCard(item, "plan")).filter((item): item is PlannerCard => Boolean(item)) : [];
+  const summary = Array.isArray(record.summary)
+    ? record.summary.map((item) => normalizeCard(item, "summary")).filter((item): item is PlannerCard => Boolean(item))
+    : [];
+  const tasks = Array.isArray(record.tasks) ? record.tasks.map(normalizeTask).filter((item): item is ImportTask => Boolean(item)) : [];
+  return groupCardsIntoTasks(plan, summary, tasks);
+}
+
+function groupCardsIntoTasks(plan: PlannerCard[], summary: PlannerCard[], tasks: ImportTask[]): WorkspaceState {
+  const known = new Set(tasks.map((task) => task.id));
+  const imported = [...plan, ...summary].filter((card) => card.imported);
+  const loose = imported.filter((card) => !card.taskId || !known.has(card.taskId));
+  if (loose.length) {
+    const legacyId = loose.find((card) => card.taskId && !known.has(card.taskId))?.taskId || "task-legacy";
+    for (const card of loose) card.taskId = legacyId;
+    if (!known.has(legacyId)) {
+      tasks.unshift({ id: legacyId, title: "任务 1", fileName: "", createdAt: "" });
+      known.add(legacyId);
+    }
+  }
+  const used = new Set(imported.map((card) => card.taskId).filter(Boolean));
+  return { plan, summary, tasks: tasks.filter((task) => used.has(task.id)) };
 }

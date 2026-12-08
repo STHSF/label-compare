@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyRecord, endpointCandidates, groupImportedRecords, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
+import { classifyRecord, endpointCandidates, groupImportedRecords, normalizeWorkspace, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings } from "../src/lib/prompt/types";
 
@@ -222,6 +222,36 @@ test("groups each JSONL line so one list row owns that line's plan and summary",
   assert.equal(groups[1]?.traceid, "b");
   assert.equal(groups[1]?.question, "问题乙");
   assert.notEqual(groups[0]?.lineId, groups[1]?.lineId);
+});
+
+test("keeps each import as its own task and folds older cards into one task", () => {
+  const first = parsePlannerJsonl(
+    JSON.stringify({ trace_id: "a", question: "问题甲", plan: { system_program: "甲", turn1: { user_program: "甲1" } }, summary: { system_program: "甲总结", user_program: "甲用户" } }),
+  );
+  const second = parsePlannerJsonl(
+    JSON.stringify({ trace_id: "b", question: "问题乙", plan: { system_program: "乙", turn1: { user_program: "乙1" } }, summary: { system_program: "乙总结", user_program: "乙用户" } }),
+  );
+  const legacy = normalizeWorkspace({
+    plan: first.records.filter((record) => record.section === "plan"),
+    summary: first.records.filter((record) => record.section === "summary"),
+  });
+  assert.equal(legacy.tasks.length, 1);
+  assert.equal(legacy.tasks[0]?.title, "任务 1");
+  assert.ok(legacy.plan.every((card) => card.taskId === legacy.tasks[0]?.id));
+  assert.ok(legacy.summary.every((card) => card.taskId === legacy.tasks[0]?.id));
+
+  const stamp = (records: typeof second.records, taskId: string) => records.map((card) => ({ ...card, taskId }));
+  const workspace = normalizeWorkspace({
+    plan: [...stamp(first.records.filter((record) => record.section === "plan"), "t1"), ...stamp(second.records.filter((record) => record.section === "plan"), "t2")],
+    summary: [...stamp(first.records.filter((record) => record.section === "summary"), "t1"), ...stamp(second.records.filter((record) => record.section === "summary"), "t2")],
+    tasks: [
+      { id: "t1", title: "任务 1", fileName: "a.jsonl", createdAt: "2026-12-08T04:00:00.000Z" },
+      { id: "t2", title: "任务 2", fileName: "", createdAt: "2026-12-08T05:00:00.000Z" },
+    ],
+  });
+  assert.deepEqual(workspace.tasks.map((task) => task.title), ["任务 1", "任务 2"]);
+  const groups = groupImportedRecords(workspace.plan, workspace.summary);
+  assert.deepEqual(groups.map((group) => group.taskId), ["t1", "t2"]);
 });
 
 test("classifies names and does not treat a blank desc url list as endpoints", () => {

@@ -13,6 +13,7 @@ import {
   orderedFieldKeys,
   turnLabel,
   turnNumber,
+  type ImportTask,
   type PlannerCard,
   type PromptTurn,
   type SectionKind,
@@ -23,6 +24,8 @@ export function PlannerWorkspace({
   section,
   plan,
   summary,
+  tasks,
+  onDeleteTask,
   profiles,
   activeProfileId,
   runningTurnId,
@@ -34,6 +37,8 @@ export function PlannerWorkspace({
   section: SectionKind;
   plan: PlannerCard[];
   summary: PlannerCard[];
+  tasks: ImportTask[];
+  onDeleteTask: (taskId: string) => void;
   profiles: ModelProfile[];
   activeProfileId: string;
   runningTurnId: string | null;
@@ -44,7 +49,21 @@ export function PlannerWorkspace({
 }) {
   const records = useMemo(() => groupImportedRecords(plan, summary), [plan, summary]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [openTasks, setOpenTasks] = useState<string[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const selected = records.find((record) => record.lineId === picked) ?? records[0] ?? null;
+  const newestId = tasks[tasks.length - 1]?.id ?? "";
+  const [followedTask, setFollowedTask] = useState("");
+  useEffect(() => {
+    if (!newestId || newestId === followedTask) return;
+    setFollowedTask(newestId);
+    setOpenTasks((current) => (current.includes(newestId) ? current : [...current, newestId]));
+    const first = records.find((record) => record.taskId === newestId);
+    if (first) setPicked(first.lineId);
+  }, [newestId, followedTask, records]);
+  const taskBuckets = tasks
+    .map((task) => ({ task, rows: records.filter((record) => record.taskId === task.id) }))
+    .filter((bucket) => bucket.rows.length > 0);
   const selectedCard = selected ? (section === "plan" ? selected.plan : selected.summary) : null;
   const [placeholders, setPlaceholders] = useState(() => ({ plan: blankCard("plan"), summary: blankCard("summary") }));
   const shown = selectedCard ? [selectedCard] : records.length ? [] : [placeholders[section]];
@@ -75,27 +94,77 @@ export function PlannerWorkspace({
               {records.length}
             </span>
           </div>
-          <ul className="min-h-0 flex-1 space-y-1 overflow-auto p-2" data-testid="trace-list">
-            {records.map((record) => {
-              const active = record.lineId === selected?.lineId;
-              const traceid = record.traceid || "无 trace_id";
-              const question = record.question || "无用户问";
+          <ul className="min-h-0 flex-1 space-y-2 overflow-auto p-2" data-testid="trace-list">
+            {taskBuckets.map(({ task, rows }) => {
+              const open = openTasks.includes(task.id);
+              const confirming = pendingDelete === task.id;
               return (
-                <li key={record.lineId}>
-                  <button
-                    type="button"
-                    aria-current={active ? "true" : undefined}
-                    title={`${traceid}\n${question}`}
-                    className={`flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors ${
-                      active
-                        ? "bg-[#fbf7f0] shadow-[inset_3px_0_0_#1e3a5f] ring-1 ring-[#e0d8cc]"
-                        : "hover:bg-[#efeae0]"
-                    }`}
-                    onClick={() => setPicked(record.lineId)}
-                  >
-                    <span className="w-full truncate font-mono text-[13px] font-semibold leading-5 text-[#1c1915]">{traceid}</span>
-                    <span className="w-full truncate text-[11px] leading-4 text-[#8a8175]">{question}</span>
-                  </button>
+                <li key={task.id}>
+                  <div className="flex items-center gap-1 px-1">
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setOpenTasks((current) => (current.includes(task.id) ? current.filter((id) => id !== task.id) : [...current, task.id]))
+                      }
+                    >
+                      <span className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-[#1c1915]">
+                        {task.title}
+                        <TurnChevron open={open} />
+                      </span>
+                      {!confirming && <span className="min-w-0 truncate text-[11px] text-[#8a8175]">{taskCaption(task)}</span>}
+                    </button>
+                    <span className="shrink-0 rounded-full bg-[#e7e1d6] px-1.5 text-[11px] font-medium tabular-nums text-[#5c564e]">{rows.length}</span>
+                    {confirming ? (
+                      <>
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs font-medium text-[#9f2d20]"
+                          onClick={() => {
+                            onDeleteTask(task.id);
+                            setPendingDelete(null);
+                          }}
+                        >
+                          确认删除
+                        </button>
+                        <button type="button" className="shrink-0 text-xs text-[#6d665c]" onClick={() => setPendingDelete(null)}>
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="shrink-0 text-xs text-[#6d665c] hover:text-[#9f2d20]" onClick={() => setPendingDelete(task.id)}>
+                        删除
+                      </button>
+                    )}
+                  </div>
+                  {open && (
+                    <ul className="mt-1 space-y-1">
+                      {rows.map((record) => {
+                        const active = record.lineId === selected?.lineId;
+                        const traceid = record.traceid || "无 trace_id";
+                        const question = record.question || "无用户问";
+                        return (
+                          <li key={record.lineId}>
+                            <button
+                              type="button"
+                              aria-current={active ? "true" : undefined}
+                              title={`${traceid}\n${question}`}
+                              className={`flex w-full flex-col items-start gap-1 rounded-lg px-3 py-2.5 text-left transition-colors ${
+                                active
+                                  ? "bg-[#fbf7f0] shadow-[inset_3px_0_0_#1e3a5f] ring-1 ring-[#e0d8cc]"
+                                  : "hover:bg-[#efeae0]"
+                              }`}
+                              onClick={() => setPicked(record.lineId)}
+                            >
+                              <span className="w-full truncate font-mono text-[13px] font-semibold leading-5 text-[#1c1915]">{traceid}</span>
+                              <span className="w-full truncate text-[11px] leading-4 text-[#8a8175]">{question}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </li>
               );
             })}
@@ -520,6 +589,21 @@ function ContentSizeButton({ expanded, onClick }: { expanded: boolean; onClick: 
       {expanded ? "收起内容" : "展开内容"}
     </button>
   );
+}
+
+function taskCaption(task: ImportTask): string {
+  if (task.fileName) return task.fileName;
+  if (!task.createdAt) return "";
+  const date = new Date(task.createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
 }
 
 function TurnChevron({ open }: { open: boolean }) {
