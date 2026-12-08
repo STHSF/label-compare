@@ -456,7 +456,7 @@ export default function Playground() {
       request = {
         url: resolveEndpoint(profile.settings.baseUrl, profile.settings.path),
         headers: headersToRecord(profile.settings.headers),
-        body: buildChatBody(profile.settings, card.sysPrompt, turn.prompt),
+        body: buildChatBody(profile.settings, card.sysPrompt, turn.prompt, { stagePair: true }),
       };
     } catch (error) {
       patchTurn(kind, cardId, turnId, { status: "error", error: error instanceof Error ? error.message : "配置无效" });
@@ -504,10 +504,6 @@ export default function Playground() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-        event.preventDefault();
-        if (!dialog) void runCurrent();
-      }
       if (event.key === "Escape" && configOpen) setConfigOpen(false);
     };
     window.addEventListener("keydown", onKey);

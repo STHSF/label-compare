@@ -257,6 +257,7 @@ function TurnBlock({
           {running && <span className="prompt-spinner" aria-hidden />}
           {running ? "生成中" : "模型调用"}
         </button>
+        <span className="text-xs text-[#6d665c]">只发送本段系统提示词和本轮用户提示词</span>
         {running && (
           <button type="button" className={btnSecondary} onClick={onCancel}>
             取消

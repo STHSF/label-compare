@@ -46,12 +46,29 @@ function parseObjectJson(raw: string, label: string): Record<string, unknown> | 
   return parsed as Record<string, unknown>;
 }
 
-export function buildChatBody(settings: Settings, system: string, user: string): Record<string, unknown> {
+/** Planning or summary re-call: that stage's system prompt, then only this turn's user prompt. */
+export function stageMessages(systemPrompt: string, userPrompt: string): Array<{ role: "system" | "user"; content: string }> {
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+}
+
+export function buildChatBody(
+  settings: Settings,
+  system: string,
+  user: string,
+  options?: { stagePair?: boolean },
+): Record<string, unknown> {
   const model = settings.model.trim();
   if (!model) throw new Error("请填写模型名");
-  const messages: Array<{ role: string; content: string }> = [];
-  if (system.trim()) messages.push({ role: "system", content: system });
-  messages.push({ role: "user", content: user });
+  const messages: Array<{ role: string; content: string }> = options?.stagePair
+    ? stageMessages(system, user)
+    : [];
+  if (!options?.stagePair) {
+    if (system.trim()) messages.push({ role: "system", content: system });
+    messages.push({ role: "user", content: user });
+  }
   const chatTemplateKwargs = parseObjectJson(settings.chatTemplateKwargs, "chat_template_kwargs");
   const body: Record<string, unknown> = {
     model,

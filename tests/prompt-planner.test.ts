@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { classifyRecord, endpointCandidates, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
-import { buildChatBody, headersToRecord, resolveEndpoint } from "../src/lib/prompt/request";
+import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
+import { defaultSettings } from "../src/lib/prompt/types";
 
 const sample = {
   success: true,
@@ -139,6 +140,25 @@ test("seeds endpoint profiles from modelUrl and desc, with empty Authorization",
   assert.equal(headers.Authorization, undefined);
   const body = buildChatBody(primary!.settings, "你是规划模块", "问题");
   assert.equal(JSON.stringify(body).includes("Bearer"), false);
+});
+
+test("a plan turn call is that stage system prompt plus only that turn's user prompt", () => {
+  const parsed = parsePlannerJsonl(example);
+  const plan = parsed.records.find((record) => record.traceid === "demo-1" && record.section === "plan");
+  const summary = parsed.records.find((record) => record.traceid === "demo-1" && record.section === "summary");
+  assert.ok(plan && summary);
+  assert.deepEqual(stageMessages(plan.sysPrompt, plan.turns[1]?.prompt ?? ""), [
+    { role: "system", content: "## 规划系统提示词" },
+    { role: "user", content: "第二轮" },
+  ]);
+  assert.deepEqual(stageMessages(summary.sysPrompt, summary.turns[0]?.prompt ?? ""), [
+    { role: "system", content: "## 总结系统提示词" },
+    { role: "user", content: "总结可以是字符串" },
+  ]);
+  const settings = defaultSettings();
+  settings.extrasJson = JSON.stringify({ messages: [{ role: "user", content: "不要用这条" }] });
+  const body = buildChatBody(settings, plan.sysPrompt, plan.turns[0]?.prompt ?? "", { stagePair: true });
+  assert.deepEqual(body.messages, stageMessages(plan.sysPrompt, plan.turns[0]?.prompt ?? ""));
 });
 
 test("classifies names and does not treat a blank desc url list as endpoints", () => {
