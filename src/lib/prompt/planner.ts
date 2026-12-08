@@ -18,6 +18,8 @@ export type PromptTurn = {
 
 export type PlannerCard = {
   id: string;
+  /** Same value on the plan and summary cards that came from one JSONL line. */
+  lineId: string;
   section: SectionKind;
   traceid: string;
   imported: boolean;
@@ -109,6 +111,7 @@ export function nextTurnKey(turns: { key: string }[]): string {
 export function blankCard(section: SectionKind): PlannerCard {
   return {
     id: uid(),
+    lineId: "",
     section,
     traceid: "",
     imported: false,
@@ -363,6 +366,7 @@ function endpointsIn(record: Record<string, unknown>): EndpointCandidate[] {
 function cardFromStage(
   section: SectionKind,
   stage: Record<string, unknown>,
+  lineId: string,
   traceid: string,
   extras: Record<string, unknown>,
   profileId: string | null,
@@ -372,6 +376,7 @@ function cardFromStage(
   const turns = stageTurns(stage, profileId);
   return {
     id: uid(),
+    lineId,
     section,
     traceid,
     imported: true,
@@ -385,6 +390,7 @@ function cardFromStage(
 
 function cardFromSummary(
   stage: Record<string, unknown>,
+  lineId: string,
   traceid: string,
   extras: Record<string, unknown>,
   profileId: string | null,
@@ -396,6 +402,7 @@ function cardFromSummary(
   const turns = flat ? [flat, ...extraTurns] : extraTurns;
   return {
     id: uid(),
+    lineId,
     section: "summary",
     traceid,
     imported: true,
@@ -407,7 +414,7 @@ function cardFromSummary(
   };
 }
 
-function fallbackCard(record: Record<string, unknown>, profileId: string | null, authStripped: boolean): PlannerCard | null {
+function fallbackCard(record: Record<string, unknown>, lineId: string, profileId: string | null, authStripped: boolean): PlannerCard | null {
   const system = pickText(record, SYSTEM_FIELDS);
   const user = pickText(record, USER_FIELDS);
   if (!system && !user) return null;
@@ -415,8 +422,9 @@ function fallbackCard(record: Record<string, unknown>, profileId: string | null,
   for (const key of [...SYSTEM_FIELDS, ...USER_FIELDS]) delete fields[key];
   return {
     id: uid(),
+    lineId,
     section: "plan",
-    traceid: textOf(record.traceid),
+    traceid: textOf(record.trace_id) || textOf(record.traceid),
     imported: true,
     fields,
     sysPrompt: system?.text ?? "",
@@ -486,17 +494,18 @@ export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnve
     const profileId = seeded[0]?.id ?? null;
     const traceid = textOf(fields.trace_id) || textOf(fields.traceid);
     const extras = lineExtras(fields);
+    const lineId = uid();
     let added = false;
     if (isRecord(fields.plan)) {
-      records.push(cardFromStage("plan", fields.plan, traceid, extras, profileId, redacted.stripped));
+      records.push(cardFromStage("plan", fields.plan, lineId, traceid, extras, profileId, redacted.stripped));
       added = true;
     }
     if (isRecord(fields.summary)) {
-      records.push(cardFromSummary(fields.summary, traceid, extras, profileId, redacted.stripped));
+      records.push(cardFromSummary(fields.summary, lineId, traceid, extras, profileId, redacted.stripped));
       added = true;
     }
     if (!added) {
-      const fallback = fallbackCard(fields, profileId, redacted.stripped);
+      const fallback = fallbackCard(fields, lineId, profileId, redacted.stripped);
       if (fallback) records.push(fallback);
     }
   }
@@ -532,6 +541,7 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
   const turns = Array.isArray(record.turns) ? record.turns.filter(isTurn) : [];
   return {
     id: record.id,
+    lineId: typeof record.lineId === "string" ? record.lineId : "",
     section,
     traceid: typeof record.traceid === "string" ? record.traceid : "",
     imported: record.imported === true,
@@ -549,6 +559,38 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
       : [blankTurn()],
     authStripped: record.authStripped === true,
   };
+}
+
+export type ImportedRecord = {
+  lineId: string;
+  traceid: string;
+  question: string;
+  time: string;
+  plan: PlannerCard | null;
+  summary: PlannerCard | null;
+};
+
+export function groupImportedRecords(plan: PlannerCard[], summary: PlannerCard[]): ImportedRecord[] {
+  const order: string[] = [];
+  const groups = new Map<string, ImportedRecord>();
+  const add = (card: PlannerCard) => {
+    if (!card.imported) return;
+    const lineId = card.lineId || card.id;
+    let group = groups.get(lineId);
+    if (!group) {
+      group = { lineId, traceid: "", question: "", time: "", plan: null, summary: null };
+      groups.set(lineId, group);
+      order.push(lineId);
+    }
+    if (card.section === "plan") group.plan = card;
+    else group.summary = card;
+    if (!group.traceid && card.traceid) group.traceid = card.traceid;
+    if (!group.question) group.question = textOf(card.fields.question);
+    if (!group.time) group.time = textOf(card.fields.time);
+  };
+  for (const card of plan) add(card);
+  for (const card of summary) add(card);
+  return order.map((lineId) => groups.get(lineId)!);
 }
 
 export function normalizeWorkspace(value: unknown): WorkspaceState {

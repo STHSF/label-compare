@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import {
@@ -8,6 +8,7 @@ import {
   blankCard,
   blankTurn,
   displayField,
+  groupImportedRecords,
   nextTurnKey,
   orderedFieldKeys,
   turnLabel,
@@ -41,24 +42,59 @@ export function PlannerWorkspace({
   onRun: (section: SectionKind, cardId: string, turnId: string) => void;
   onCancel: () => void;
 }) {
-  const cards = section === "plan" ? plan : summary;
+  const records = useMemo(() => groupImportedRecords(plan, summary), [plan, summary]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = records.find((record) => record.lineId === picked) ?? records[0] ?? null;
+  const selectedCard = selected ? (section === "plan" ? selected.plan : selected.summary) : null;
   const [placeholders, setPlaceholders] = useState(() => ({ plan: blankCard("plan"), summary: blankCard("summary") }));
-  const shown = cards.length ? cards : [placeholders[section]];
+  const shown = selectedCard ? [selectedCard] : records.length ? [] : [placeholders[section]];
 
   function updateCard(cardId: string, patch: (card: PlannerCard) => PlannerCard) {
-    const base = cards.length ? cards : [placeholders[section]];
+    const source = section === "plan" ? plan : summary;
+    const base = source.length ? source : [placeholders[section]];
     const next = base.map((card) => (card.id === cardId ? patch(card) : card));
-    if (!cards.length) setPlaceholders((current) => ({ ...current, [section]: next[0] ?? current[section] }));
+    if (!source.length) setPlaceholders((current) => ({ ...current, [section]: next[0] ?? current[section] }));
     onChange(section, next);
   }
 
   return (
+    <div className="flex h-full min-h-0">
+      {records.length > 0 && (
+        <aside className="flex w-64 shrink-0 flex-col border-r border-[#e4d9c8] bg-[#f7f3ec]">
+          <div className="border-b border-[#e4d9c8] px-3 py-2 text-sm font-medium">记录 {records.length}</div>
+          <ul className="min-h-0 flex-1 overflow-auto" data-testid="trace-list">
+            {records.map((record) => {
+              const active = record.lineId === selected?.lineId;
+              return (
+                <li key={record.lineId}>
+                  <button
+                    type="button"
+                    aria-current={active ? "true" : undefined}
+                    className={`flex w-full flex-col items-start gap-0.5 border-b border-[#e4d9c8] px-3 py-2 text-left ${
+                      active ? "border-l-2 border-l-[#1e3a5f] bg-[#e7f3f1]" : "border-l-2 border-l-transparent hover:bg-[#f3efe6]"
+                    }`}
+                    onClick={() => setPicked(record.lineId)}
+                  >
+                    <span className="w-full truncate text-sm font-medium">{record.traceid || "无 trace_id"}</span>
+                    <span className="w-full truncate text-xs text-[#6d665c]">{record.question || "无用户问"}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
     <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
-        <TabButton active={section === "plan"} label="规划" count={plan.length} onClick={() => onSection("plan")} />
-        <TabButton active={section === "summary"} label="总结" count={summary.length} onClick={() => onSection("summary")} />
-        <span className="text-xs text-[#6d665c]">每行 JSONL 的 plan 在规划，summary 在总结。</span>
+        <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
+        <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
+        <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
       </div>
+
+      {records.length > 0 && !selectedCard && (
+        <p className="text-sm text-[#6d665c]">这条记录没有{section === "plan" ? "规划" : "总结"}内容。</p>
+      )}
 
       {shown.map((card) => (
         <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
@@ -146,20 +182,15 @@ export function PlannerWorkspace({
         </article>
       ))}
     </div>
+      </div>
+    </div>
   );
 }
 
-function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
+function TabButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      className={active ? btnPrimary : btnSecondary}
-      onClick={onClick}
-    >
+    <button type="button" role="tab" aria-selected={active} className={active ? btnPrimary : btnSecondary} onClick={onClick}>
       {label}
-      <span className="text-xs opacity-80">{count ? `${count} 条` : "空"}</span>
     </button>
   );
 }

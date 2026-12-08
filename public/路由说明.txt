@@ -9,7 +9,7 @@ Authorization 默认为空，请在「模型配置」里填写 Bearer 密钥。�
 
 模型调用旁边的「模型版本」用来切换已保存的接口。默认版本是 ds41-flash。在「模型配置」里可以新增、改名、删除；改的是当前选中的版本。批量调用也用这个版本。
 
-导入的是 JSONL，每行一条。顶层有 trace_id（也认 traceid）、question、time、plan、summary。
+导入的是 JSONL，每行一条。多行时左侧列出 trace_id 和用户问（question），点一条，右侧只显示这一条的规划和总结。顶层有 trace_id（也认 traceid）、question、time、plan、summary。
 
 规划：plan.system_program（或 system_prompt），再按 turn1、turn2… 显示。每一轮的用户提示词是 user_program（或 user_prompt），原始 output 在该轮对象上。模型调用只发送规划的系统提示词和当前这一轮的用户提示词。
 

@@ -587,7 +587,7 @@ export default function Playground() {
       {persistWarn && <div className="bg-amber-50 px-4 py-1.5 text-xs text-amber-900">{persistWarn}</div>}
 
 
-      <main className="min-h-0 flex-1 overflow-auto">
+      <main className="min-h-0 flex-1 overflow-hidden">
           <PlannerWorkspace
             section={section}
             plan={planCards}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { classifyRecord, endpointCandidates, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
+import { classifyRecord, endpointCandidates, groupImportedRecords, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings } from "../src/lib/prompt/types";
 
@@ -202,6 +202,26 @@ test("summary is a flat system prompt, user prompt, and output", () => {
     { role: "system", content: "规划系统" },
     { role: "user", content: "规划二轮" },
   ]);
+});
+
+test("groups each JSONL line so one list row owns that line's plan and summary", () => {
+  const parsed = parsePlannerJsonl(
+    [
+      JSON.stringify({ trace_id: "a", question: "问题甲", plan: { system_program: "甲规划", turn1: { user_program: "甲1" } }, summary: { system_program: "甲总结", user_program: "甲用户", output: "甲输出" } }),
+      JSON.stringify({ traceid: "b", question: "问题乙", plan: { system_program: "乙规划", turn1: { user_program: "乙1" } }, summary: { system_program: "乙总结", user_program: "乙用户", output: "乙输出" } }),
+    ].join("\n"),
+  );
+  const groups = groupImportedRecords(
+    parsed.records.filter((record) => record.section === "plan"),
+    parsed.records.filter((record) => record.section === "summary"),
+  );
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0]?.traceid, "a");
+  assert.equal(groups[0]?.question, "问题甲");
+  assert.equal(groups[0]?.plan?.lineId, groups[0]?.summary?.lineId);
+  assert.equal(groups[1]?.traceid, "b");
+  assert.equal(groups[1]?.question, "问题乙");
+  assert.notEqual(groups[0]?.lineId, groups[1]?.lineId);
 });
 
 test("classifies names and does not treat a blank desc url list as endpoints", () => {
