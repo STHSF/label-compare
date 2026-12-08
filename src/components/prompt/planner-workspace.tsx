@@ -266,21 +266,19 @@ function TurnBlock({
         {foldable ? (
           <button
             type="button"
-            className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-medium disabled:cursor-not-allowed"
+            className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium disabled:cursor-not-allowed"
             aria-expanded={open}
             disabled={running}
             onClick={() => setOpen((current) => !current)}
           >
-            <span className="min-w-0">
+            <span className="inline-flex shrink-0 items-center gap-0.5">
               {turnLabel(turn.key, index)}
-              <span className="ml-2 text-xs font-normal text-[#6d665c]">{`${turn.key} · user_program / user_prompt`}</span>
-              {!open && (
-                <span className="ml-2 truncate text-xs font-normal text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>
-              )}
-            </span>
-            <span className="inline-flex shrink-0 items-center">
               <TurnChevron open={open} />
               <span className="sr-only">{open ? "收起本轮" : "展开本轮"}</span>
+            </span>
+            <span className="min-w-0 truncate text-xs font-normal text-[#6d665c]">
+              {`${turn.key} · user_program / user_prompt`}
+              {!open && <span className="ml-2 text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>}
             </span>
           </button>
         ) : (
