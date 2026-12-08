@@ -1,0 +1,11 @@
+机评对照（首页）：https://sthsf.github.io/label-compare/
+提示词调用：https://sthsf.github.io/label-compare/prompt/
+
+两个页面的标题旁可以互相切换。
+
+提示词调用由浏览器直接请求模型接口。默认地址是
+http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions
+Authorization 默认为空，请在「模型配置」里填写 Bearer 密钥。密钥只存在这台浏览器里，不会写进仓库。
+
+这是静态页面，没有转发代理。如果浏览器提示跨域失败，需要接口允许 CORS。
+本机开发可以运行 npm run dev，并在「模型配置」里勾选「通过本地代理调用」。

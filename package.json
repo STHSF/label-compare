@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 --port 47291",
+    "predev": "node scripts/sync-proxy.mjs on",
+    "dev": "NEXT_PUBLIC_HAS_PROXY=1 next dev --hostname 127.0.0.1 --port 47291",
+    "prebuild": "node scripts/sync-proxy.mjs off",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 47291",
     "lint": "eslint",
-    "test": "tsx --test tests/review.test.mts"
+    "test": "tsx --test tests/review.test.mts tests/prompt-parse.test.ts tests/prompt-request.test.ts tests/prompt-table.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

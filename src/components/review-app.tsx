@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, FileSpreadsheet } from "lucide-react";
 
+import { AppSwitch } from "@/components/app-switch";
 import { RecordView } from "@/components/record-view";
 import { ReviewControls } from "@/components/review-controls";
 import { Badge } from "@/components/ui/badge";
@@ -240,8 +241,9 @@ export function ReviewApp() {
     <div className="flex h-dvh flex-col bg-[#f3efe6] text-[#1c1915]">
       <header className="shrink-0 border-b border-[#e4d9c8] bg-[#fbf7f0]">
         <div className="flex flex-wrap items-center gap-3 px-3 py-3 md:px-5">
-          <div className="mr-auto min-w-48">
+          <div className="mr-auto flex min-w-48 flex-wrap items-center gap-3">
             <h1 className="text-lg font-semibold tracking-tight">机评对照</h1>
+            <AppSwitch current="review" />
           </div>
           <FileSlot
             label="版本一"

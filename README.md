@@ -9,9 +9,9 @@ npm install
 npm run dev
 ```
 
-浏览器打开 [http://127.0.0.1:47291/label-compare/](http://127.0.0.1:47291/label-compare/)。
+浏览器打开 [http://127.0.0.1:47291/label-compare/](http://127.0.0.1:47291/label-compare/)。标题旁可以切到提示词调用：[http://127.0.0.1:47291/label-compare/prompt/](http://127.0.0.1:47291/label-compare/prompt/)。
 
-静态包发布在 GitHub Pages 的 `/label-compare` 路径（<https://sthsf.github.io/label-compare/>），不是网站根目录：
+静态包发布在 GitHub Pages 的 `/label-compare` 路径（<https://sthsf.github.io/label-compare/>），提示词调用在 <https://sthsf.github.io/label-compare/prompt/>，不是网站根目录：
 
 ```bash
 npm run build
@@ -27,6 +27,12 @@ npm run build
 - `public/data/test.csv`：版本二
 
 也可以在页面上分别更换版本一或版本二，支持 CSV、XLSX、XLS。换完后按序号重新对齐。表头需要包含：序号、question、answer、refer、合规结论、合规原因、业务结论、业务原因、业务评分。末尾的「统计汇总」和 METADATA 不进入逐条列表，可在「汇总」里查看。
+
+## 提示词调用
+
+`/prompt/` 用系统提示词和用户提示词调用 OpenAI 兼容的 Chat Completions。默认地址是 `http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions`，模型 `ds41-flash`，`enable_thinking` 为 true，`temperature` 为 0.01，`stream` 默认是字符串 `"False"`，`chat_template_kwargs` 默认 `{ "thinking": false, "reasoning_effort": "high" }`。请求头里的 `biz` 默认是 `{"agent":"batch_run","plat":"postman","type":""}`。`Authorization` 默认为空，填在「模型配置」里，只保存在这台浏览器。
+
+静态页面由浏览器直接请求接口，接口需要允许跨域。`npm run dev` 会临时挂上 `/api/proxy`，可在配置里勾选「通过本地代理调用」；`npm run build` 会去掉这个路由，GitHub Pages 仍然是纯静态导出。
 
 ## 检查
 

@@ -18,6 +18,9 @@
 /out/
 /dist/
 
+# copied in by `npm run dev`, removed before the static export
+/src/app/api
+
 # production
 /build
 
