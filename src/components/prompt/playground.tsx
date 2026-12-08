@@ -547,10 +547,7 @@ export default function Playground() {
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-[#e4d9c8] bg-[#fbf7f0] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <h1 className="text-base font-medium leading-5">提示词测试</h1>
-            <p className="truncate text-xs text-[#6d665c]">规划与总结分开，每条用户提示词自带思考过程和 output</p>
-          </div>
+          <h1 className="min-w-0 text-base font-medium leading-5">提示词测试</h1>
           <AppSwitch current="prompt" />
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
