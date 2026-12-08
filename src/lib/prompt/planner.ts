@@ -96,7 +96,8 @@ export function turnNumber(key: string): number | null {
 
 export function turnLabel(key: string, index: number): string {
   const number = turnNumber(key);
-  return `Turn ${number ?? index + 1}`;
+  if (number == null) return "用户提示词";
+  return `Turn ${number || index + 1}`;
 }
 
 export function nextTurnKey(turns: { key: string }[]): string {
@@ -287,6 +288,7 @@ const SYSTEM_FIELDS = ["system_program", "system_prompt", "sysPrompt"] as const;
 const USER_FIELDS = ["user_program", "user_prompt", "userPrompt"] as const;
 const THINKING_FIELDS = ["thinking", "思考过程", "reasoning", "reasoning_content"] as const;
 const OUTPUT_FIELDS = ["output", "content", "answer", "回答"] as const;
+const STAGE_SKIP = new Set<string>([...SYSTEM_FIELDS, ...USER_FIELDS, ...THINKING_FIELDS, ...OUTPUT_FIELDS]);
 
 function pickText(record: Record<string, unknown>, keys: readonly string[]): { key: string; text: string } | null {
   for (const key of keys) {
@@ -301,26 +303,36 @@ function userText(value: unknown): string {
   return pickText(value, USER_FIELDS)?.text ?? "";
 }
 
+function fillOriginals(turn: PromptTurn, raw: unknown): PromptTurn {
+  if (!isRecord(raw)) return turn;
+  turn.originalThinking = pickText(raw, THINKING_FIELDS)?.text ?? "";
+  turn.originalOutput = pickText(raw, OUTPUT_FIELDS)?.text ?? "";
+  return turn;
+}
+
 function stageTurns(stage: Record<string, unknown>, profileId: string | null): PromptTurn[] {
   return Object.keys(stage)
     .map((key) => ({ key, number: turnNumber(key) }))
     .filter((item): item is { key: string; number: number } => item.number != null)
     .sort((left, right) => left.number - right.number)
-    .map(({ key }) => {
-      const raw = stage[key];
-      const turn = blankTurn(userText(raw), profileId, key);
-      if (isRecord(raw)) {
-        turn.originalThinking = pickText(raw, THINKING_FIELDS)?.text ?? "";
-        turn.originalOutput = pickText(raw, OUTPUT_FIELDS)?.text ?? "";
-      }
-      return turn;
-    });
+    .map(({ key }) => fillOriginals(blankTurn(userText(stage[key]), profileId, key), stage[key]));
+}
+
+function flatTurn(stage: Record<string, unknown>, profileId: string | null): PromptTurn | null {
+  const user = pickText(stage, USER_FIELDS);
+  const thinking = pickText(stage, THINKING_FIELDS)?.text ?? "";
+  const output = pickText(stage, OUTPUT_FIELDS)?.text ?? "";
+  if (!user && !thinking && !output) return null;
+  const turn = blankTurn(user?.text ?? "", profileId, "user");
+  turn.originalThinking = thinking;
+  turn.originalOutput = output;
+  return turn;
 }
 
 function stageExtras(stage: Record<string, unknown>): Record<string, unknown> {
   const extras: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(stage)) {
-    if ((SYSTEM_FIELDS as readonly string[]).includes(key) || turnNumber(key) != null) continue;
+    if (STAGE_SKIP.has(key) || turnNumber(key) != null) continue;
     extras[key] = value;
   }
   return extras;
@@ -371,6 +383,30 @@ function cardFromStage(
   };
 }
 
+function cardFromSummary(
+  stage: Record<string, unknown>,
+  traceid: string,
+  extras: Record<string, unknown>,
+  profileId: string | null,
+  authStripped: boolean,
+): PlannerCard {
+  const system = pickText(stage, SYSTEM_FIELDS);
+  const flat = flatTurn(stage, profileId);
+  const extraTurns = stageTurns(stage, profileId);
+  const turns = flat ? [flat, ...extraTurns] : extraTurns;
+  return {
+    id: uid(),
+    section: "summary",
+    traceid,
+    imported: true,
+    fields: { ...extras, ...stageExtras(stage) },
+    sysPrompt: system?.text ?? "",
+    systemField: system?.key ?? "system_program",
+    turns: turns.length ? turns : [blankTurn("", profileId, "user")],
+    authStripped,
+  };
+}
+
 function fallbackCard(record: Record<string, unknown>, profileId: string | null, authStripped: boolean): PlannerCard | null {
   const system = pickText(record, SYSTEM_FIELDS);
   const user = pickText(record, USER_FIELDS);
@@ -392,7 +428,9 @@ function fallbackCard(record: Record<string, unknown>, profileId: string | null,
 
 export function templateJsonl(): string {
   const current = {
-    traceid: "demo-1",
+    trace_id: "demo-1",
+    question: "示例问题",
+    time: "2026-11-03 09:26:27",
     plan: {
       system_program: "## 规划系统提示词\n你是规划模块……",
       turn1: {
@@ -408,17 +446,25 @@ export function templateJsonl(): string {
     },
     summary: {
       system_program: "## 总结系统提示词\n你是总结模块……",
-      turn1: {
-        user_program: "请根据规划与工具结果写最终回答……",
-        reasoning: "原始思考：整理规划结果。",
-        answer: "原始总结回答。",
-      },
+      user_program: "请根据规划与工具结果写最终回答……",
+      thinking: "原始思考：整理规划结果。",
+      output: "原始总结回答。",
     },
   };
   const future = {
-    traceid: "demo-2-future",
-    plan: { system_prompt: "规划系统提示词（未来字段名）", turn1: { user_prompt: "用户提示词 turn1" } },
-    summary: { system_prompt: "总结系统提示词（未来字段名）", turn1: { user_prompt: "总结用户提示词" } },
+    trace_id: "demo-2-future",
+    question: "未来字段名示例",
+    time: "2026-11-03 09:26:27",
+    plan: {
+      system_prompt: "规划系统提示词（未来字段名）",
+      turn1: { user_prompt: "用户提示词 turn1", reasoning: "规划原始思考", answer: "规划原始回答" },
+    },
+    summary: {
+      system_prompt: "总结系统提示词（未来字段名）",
+      user_prompt: "总结用户提示词",
+      reasoning_content: "总结原始思考",
+      output: "总结原始回答",
+    },
   };
   return `${JSON.stringify(current)}\n${JSON.stringify(future)}\n`;
 }
@@ -438,7 +484,7 @@ export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnve
     if (!primaryProfileId && seeded[0]) primaryProfileId = seeded[0].id;
     profiles.push(...seeded);
     const profileId = seeded[0]?.id ?? null;
-    const traceid = textOf(fields.traceid);
+    const traceid = textOf(fields.trace_id) || textOf(fields.traceid);
     const extras = lineExtras(fields);
     let added = false;
     if (isRecord(fields.plan)) {
@@ -446,7 +492,7 @@ export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnve
       added = true;
     }
     if (isRecord(fields.summary)) {
-      records.push(cardFromStage("summary", fields.summary, traceid, extras, profileId, redacted.stripped));
+      records.push(cardFromSummary(fields.summary, traceid, extras, profileId, redacted.stripped));
       added = true;
     }
     if (!added) {

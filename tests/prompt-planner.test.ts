@@ -161,6 +161,49 @@ test("a plan turn call is that stage system prompt plus only that turn's user pr
   assert.deepEqual(body.messages, stageMessages(plan.sysPrompt, plan.turns[0]?.prompt ?? ""));
 });
 
+test("summary is a flat system prompt, user prompt, and output", () => {
+  const parsed = parsePlannerJsonl(
+    JSON.stringify({
+      trace_id: "t-1",
+      question: "评价开盘",
+      time: "2026-11-03 09:26:27",
+      plan: {
+        system_program: "规划系统",
+        turn1: { user_program: "规划一轮", output: "规划输出一" },
+        turn2: { user_program: "规划二轮", output: "规划输出二" },
+      },
+      summary: {
+        system_program: "总结系统",
+        user_program: "总结用户",
+        output: "总结原文",
+        turn1: { user_program: "不应排在前面" },
+      },
+    }),
+  );
+  const plan = parsed.records.find((record) => record.section === "plan");
+  const summary = parsed.records.find((record) => record.section === "summary");
+  assert.equal(plan?.traceid, "t-1");
+  assert.equal(plan?.fields.question, "评价开盘");
+  assert.equal(plan?.fields.time, "2026-11-03 09:26:27");
+  assert.deepEqual(
+    plan?.turns.map((turn) => turn.key),
+    ["turn1", "turn2"],
+  );
+  assert.equal(plan?.turns[0]?.originalOutput, "规划输出一");
+  assert.equal(summary?.turns[0]?.key, "user");
+  assert.equal(summary?.turns[0]?.prompt, "总结用户");
+  assert.equal(summary?.turns[0]?.originalOutput, "总结原文");
+  assert.equal(summary?.turns[1]?.prompt, "不应排在前面");
+  assert.deepEqual(stageMessages(summary?.sysPrompt ?? "", summary?.turns[0]?.prompt ?? ""), [
+    { role: "system", content: "总结系统" },
+    { role: "user", content: "总结用户" },
+  ]);
+  assert.deepEqual(stageMessages(plan?.sysPrompt ?? "", plan?.turns[1]?.prompt ?? ""), [
+    { role: "system", content: "规划系统" },
+    { role: "user", content: "规划二轮" },
+  ]);
+});
+
 test("classifies names and does not treat a blank desc url list as endpoints", () => {
   assert.equal(classifyRecord({ name: "规划模型", code: "planner-label" }), "plan");
   assert.equal(classifyRecord({ name: "总结模型", code: "summary-label" }), "summary");

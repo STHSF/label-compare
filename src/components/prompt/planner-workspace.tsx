@@ -11,6 +11,7 @@ import {
   nextTurnKey,
   orderedFieldKeys,
   turnLabel,
+  turnNumber,
   type PlannerCard,
   type PromptTurn,
   type SectionKind,
@@ -63,7 +64,13 @@ export function PlannerWorkspace({
         <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
           <header className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium">{section === "plan" ? "规划" : "总结"}</h2>
-            <span className="text-xs text-[#6d665c]">{card.imported ? card.traceid || "已导入" : "尚未导入"}</span>
+            <span className="text-xs text-[#6d665c]">
+              {card.imported
+                ? [card.traceid && `trace_id ${card.traceid}`, textOf(card.fields.question) && `问题 ${textOf(card.fields.question)}`, textOf(card.fields.time) && String(card.fields.time)]
+                    .filter(Boolean)
+                    .join(" · ") || "已导入"
+                : "尚未导入"}
+            </span>
           </header>
 
           {card.imported && Object.keys(card.fields).length > 0 ? (
@@ -78,7 +85,7 @@ export function PlannerWorkspace({
             <p className="text-sm text-[#6d665c]">
               {section === "plan"
                 ? "还没有规划内容。导入 JSONL 后，每行的 plan.system_program（或 system_prompt）和 turn1、turn2… 会显示在这里。"
-                : "还没有总结内容。导入后，每行的 summary.system_program（或 system_prompt）和对应 turn 会显示在这里。"}
+                : "还没有总结内容。导入后，summary 上的 system_program 和 user_program 会显示成一段，而不是 Turn 1、Turn 2。"}
             </p>
           )}
 
@@ -221,7 +228,9 @@ function TurnBlock({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-medium">
           {turnLabel(turn.key, index)}
-          <span className="ml-2 text-xs font-normal text-[#6d665c]">{turn.key} · user_program / user_prompt</span>
+          <span className="ml-2 text-xs font-normal text-[#6d665c]">
+            {turnNumber(turn.key) == null ? "user_program / user_prompt" : `${turn.key} · user_program / user_prompt`}
+          </span>
         </h3>
         {onRemove && (
           <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
