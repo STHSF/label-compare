@@ -277,7 +277,7 @@ function TurnBlock({
   }, [expandAll]);
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-nowrap items-center gap-2">
         {foldable ? (
           <button
             type="button"
@@ -302,12 +302,10 @@ function TurnBlock({
             <span className="ml-2 text-xs font-normal text-[#6d665c]">user_program / user_prompt</span>
           </h3>
         )}
+        {open && <ContentSizeButton expanded={promptExpanded} onClick={() => setPromptExpanded((current) => !current)} />}
       </div>
       {open && (
         <>
-      <div className="flex justify-end">
-        <ContentSizeButton expanded={promptExpanded} onClick={() => setPromptExpanded((current) => !current)} />
-      </div>
       <textarea
         className={`${textareaClass} overflow-y-auto bg-white ${promptExpanded ? "h-64 min-h-64" : "h-28 min-h-28"}`}
         value={turn.prompt}
@@ -316,11 +314,11 @@ function TurnBlock({
         onChange={(event) => onChange({ prompt: event.target.value, error: "", status: turn.status === "error" ? "idle" : turn.status })}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
+        <label className="flex shrink-0 flex-nowrap items-center gap-1.5 whitespace-nowrap text-sm text-[#6d665c]">
           模型版本
           <select
             aria-label={`${turnLabel(turn.key, index)} 的模型版本`}
-            className={`${inputClass} h-10 w-56`}
+            className={`${inputClass} h-10 w-56 shrink-0`}
             value={turn.profileId || activeProfileId}
             disabled={busy}
             onChange={(event) => onChange({ profileId: event.target.value })}
