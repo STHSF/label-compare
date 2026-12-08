@@ -269,6 +269,7 @@ function TurnBlock({
   const note = !running && turn.status === "ok" && !turn.thinking.trim() ? NO_THINKING_NOTE : "";
   const foldable = turnNumber(turn.key) != null;
   const [open, setOpen] = useState(true);
+  const [thinkingOpen, setThinkingOpen] = useState(true);
   useEffect(() => {
     if (running) setOpen(true);
   }, [running]);
@@ -352,6 +353,8 @@ function TurnBlock({
           thinking={turn.originalThinking}
           output={turn.originalOutput}
           readOnly
+          thinkingOpen={thinkingOpen}
+          onToggleThinking={() => setThinkingOpen((current) => !current)}
           thinkingPlaceholder="导入的 JSONL 里没有原始思考过程。"
           outputPlaceholder="导入的 JSONL 里没有原始 output。"
         />
@@ -360,6 +363,8 @@ function TurnBlock({
           thinking={turn.thinking}
           output={turn.output}
           note={note}
+          thinkingOpen={thinkingOpen}
+          onToggleThinking={() => setThinkingOpen((current) => !current)}
           thinkingPlaceholder="本次模型调用的思考过程。"
           outputPlaceholder="本次模型调用的 output。"
           onThinking={(value) => onChange({ thinking: value })}
@@ -378,6 +383,8 @@ function ResultColumn({
   output,
   readOnly,
   note,
+  thinkingOpen,
+  onToggleThinking,
   thinkingPlaceholder,
   outputPlaceholder,
   onThinking,
@@ -388,12 +395,13 @@ function ResultColumn({
   output: string;
   readOnly?: boolean;
   note?: string;
+  thinkingOpen: boolean;
+  onToggleThinking: () => void;
   thinkingPlaceholder: string;
   outputPlaceholder: string;
   onThinking?: (value: string) => void;
   onOutput?: (value: string) => void;
 }) {
-  const [thinkingOpen, setThinkingOpen] = useState(true);
   return (
     <div className="flex flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
       <h4 className="text-sm font-medium">{title}</h4>
@@ -402,7 +410,7 @@ function ResultColumn({
           type="button"
           className="flex items-center justify-between text-left text-sm font-medium"
           aria-expanded={thinkingOpen}
-          onClick={() => setThinkingOpen((current) => !current)}
+          onClick={onToggleThinking}
         >
           <span>思考过程{note ? <span className="ml-2 text-xs font-normal text-[#6d665c]">{note}</span> : null}</span>
           <span className="text-xs font-normal text-[#6d665c]">{thinkingOpen ? "收起" : "展开"}</span>
