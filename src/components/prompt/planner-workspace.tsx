@@ -8,7 +8,9 @@ import {
   blankCard,
   blankTurn,
   displayField,
+  nextTurnKey,
   orderedFieldKeys,
+  turnLabel,
   type PlannerCard,
   type PromptTurn,
   type SectionKind,
@@ -54,35 +56,40 @@ export function PlannerWorkspace({
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
         <TabButton active={section === "plan"} label="规划" count={plan.length} onClick={() => onSection("plan")} />
         <TabButton active={section === "summary"} label="总结" count={summary.length} onClick={() => onSection("summary")} />
-        <span className="text-xs text-[#6d665c]">按名称、编码或分类里的「规划 / 总结」分开放置。</span>
+        <span className="text-xs text-[#6d665c]">每行 JSONL 的 plan 在规划，summary 在总结。</span>
       </div>
 
       {shown.map((card) => (
         <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
           <header className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-medium">{section === "plan" ? "规划" : "总结"}</h2>
-            <span className="text-xs text-[#6d665c]">
-              {card.imported ? textOf(card.fields.name) || textOf(card.fields.code) || "已导入" : "尚未导入"}
-            </span>
+            <span className="text-xs text-[#6d665c]">{card.imported ? card.traceid || "已导入" : "尚未导入"}</span>
           </header>
 
-          {card.imported ? (
-            <RecordFields card={card} />
-          ) : (
+          {card.imported && Object.keys(card.fields).length > 0 ? (
+            <details className="rounded-md border border-[#e4d9c8] bg-white px-3 py-2">
+              <summary className="cursor-pointer text-sm text-[#6d665c]">其他字段</summary>
+              <div className="mt-2">
+                <RecordFields card={card} />
+              </div>
+            </details>
+          ) : null}
+          {card.imported ? null : (
             <p className="text-sm text-[#6d665c]">
               {section === "plan"
-                ? "还没有规划配置。导入 JSONL 后，名称或 code 含「规划」的记录会显示在这里。每行一条，字段名与示例一致。"
-                : "还没有总结配置。JSONL 里名称或 code 含「总结」的记录会出现在这里。也可以先在下面填写提示词。"}
+                ? "还没有规划内容。导入 JSONL 后，每行的 plan.system_program（或 system_prompt）和 turn1、turn2… 会显示在这里。"
+                : "还没有总结内容。导入后，每行的 summary.system_program（或 system_prompt）和对应 turn 会显示在这里。"}
             </p>
           )}
 
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             系统提示词
+            <span className="text-xs font-normal text-[#6d665c]">{card.systemField}</span>
             <textarea
               className={`${textareaClass} min-h-40`}
               value={card.sysPrompt}
               disabled={runningTurnId !== null}
-              placeholder="来自 sysPrompt。发给模型的 system 消息。"
+              placeholder="system_program 或 system_prompt"
               onChange={(event) => updateCard(card.id, (current) => ({ ...current, sysPrompt: event.target.value }))}
             />
           </label>
@@ -123,7 +130,7 @@ export function PlannerWorkspace({
             onClick={() =>
               updateCard(card.id, (current) => ({
                 ...current,
-                turns: [...current.turns, blankTurn("", activeProfileId)],
+                turns: [...current.turns, blankTurn("", activeProfileId, nextTurnKey(current.turns))],
               }))
             }
           >
@@ -212,7 +219,10 @@ function TurnBlock({
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">用户提示词 {index + 1}</h3>
+        <h3 className="text-sm font-medium">
+          {turnLabel(turn.key, index)}
+          <span className="ml-2 text-xs font-normal text-[#6d665c]">{turn.key} · user_program / user_prompt</span>
+        </h3>
         {onRemove && (
           <button type="button" className={btnQuiet} disabled={busy} onClick={onRemove}>
             删除这条
@@ -230,7 +240,7 @@ function TurnBlock({
         <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
           模型版本
           <select
-            aria-label={`用户提示词 ${index + 1} 的模型版本`}
+            aria-label={`${turnLabel(turn.key, index)} 的模型版本`}
             className={`${inputClass} h-10 w-56`}
             value={turn.profileId || activeProfileId}
             disabled={busy}

@@ -30,7 +30,7 @@ npm run build
 
 ## 提示词调用
 
-`/prompt/` 用系统提示词和用户提示词调用 OpenAI 兼容的 Chat Completions。默认地址是 `http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions`，模型 `ds41-flash`，`enable_thinking` 为 true，`temperature` 为 0.01，`stream` 默认是字符串 `"False"`，`chat_template_kwargs` 默认 `{ "thinking": false, "reasoning_effort": "high" }`。请求头里的 `biz` 默认是 `{"agent":"batch_run","plat":"postman","type":""}`。`Authorization` 默认为空，填在「模型配置」里，只保存在这台浏览器。模型调用旁边的「模型版本」切换已保存的接口配置；默认版本是 `ds41-flash`。在「模型配置」里可以新增、改名和删除，正在编辑的就是当前选中的版本，批量调用也使用它。导入 JSONL（每行一条记录，可以只有一行）。字段为 `code`、`name`、`desc`、`version`、`sysPrompt`、`userPrompt`、`isUse`、`lastNode`、`modelUrl`、`modelParams`、`testUrl`、`relatedCorpus`、`category`、`createDate`、`updateDate`。页面按「规划」和「总结」分开，列出这些字段；每条用户提示词下面各自有思考过程和 output。文件中的 Authorization 会清空。「下载模板」给出同名字段的 JSONL。
+`/prompt/` 用系统提示词和用户提示词调用 OpenAI 兼容的 Chat Completions。默认地址是 `http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions`，模型 `ds41-flash`，`enable_thinking` 为 true，`temperature` 为 0.01，`stream` 默认是字符串 `"False"`，`chat_template_kwargs` 默认 `{ "thinking": false, "reasoning_effort": "high" }`。请求头里的 `biz` 默认是 `{"agent":"batch_run","plat":"postman","type":""}`。`Authorization` 默认为空，填在「模型配置」里，只保存在这台浏览器。模型调用旁边的「模型版本」切换已保存的接口配置；默认版本是 `ds41-flash`。在「模型配置」里可以新增、改名和删除，正在编辑的就是当前选中的版本，批量调用也使用它。导入 JSONL，每行一条。一行里的 `plan` 显示在规划，`summary` 显示在总结。系统提示词读 `system_program`，没有则读 `system_prompt`。每一轮是 `turn1`、`turn2`…，用户提示词读 `user_program`，没有则读 `user_prompt`。每一轮下面有自己的思考过程和 output。「下载模板」是这个结构，不含 Authorization。
 
 静态页面由浏览器直接请求接口，接口需要允许跨域。`npm run dev` 会临时挂上 `/api/proxy`，可在配置里勾选「通过本地代理调用」；`npm run build` 会去掉这个路由，GitHub Pages 仍然是纯静态导出。
 

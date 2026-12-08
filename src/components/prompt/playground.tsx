@@ -633,11 +633,11 @@ export default function Playground() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-[#1c1915]/40 p-4">
           <div className="flex max-h-[80vh] w-full max-w-xl flex-col gap-3 rounded-lg border border-[#e4d9c8] bg-[#fbf7f0] p-5 shadow-xl">
             <h2 className="text-base font-medium">粘贴 JSONL</h2>
-            <p className="text-sm text-[#6d665c]">每行一条记录，可以只有一行。字段与示例一致：code、name、desc、version、sysPrompt、userPrompt、isUse、lastNode、modelUrl、modelParams、testUrl、relatedCorpus、category、createDate、updateDate。Authorization 会被清空。</p>
+            <p className="text-sm text-[#6d665c]">每行一条。一行里的 plan 进规划，summary 进总结。系统提示词用 system_program 或 system_prompt，每一轮 turn1、turn2… 里的用户提示词用 user_program 或 user_prompt。</p>
             <textarea
               className={`${textareaClass} min-h-48 font-mono text-xs`}
               value={jsonText}
-              placeholder={'{"code":"planner-label","name":"规划模型","sysPrompt":"...","userPrompt":"...","modelUrl":"http://..."}'}
+              placeholder={'{"traceid":"demo-1","plan":{"system_program":"...","turn1":{"user_program":"..."}},"summary":{"system_program":"...","turn1":{"user_program":"..."}}}'}
               onChange={(event) => setJsonText(event.target.value)}
             />
             <div className="flex justify-end gap-2">

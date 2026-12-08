@@ -5,6 +5,7 @@ export type SectionKind = "plan" | "summary";
 
 export type PromptTurn = {
   id: string;
+  key: string;
   prompt: string;
   thinking: string;
   output: string;
@@ -16,9 +17,11 @@ export type PromptTurn = {
 export type PlannerCard = {
   id: string;
   section: SectionKind;
+  traceid: string;
   imported: boolean;
   fields: Record<string, unknown>;
   sysPrompt: string;
+  systemField: string;
   turns: PromptTurn[];
   authStripped: boolean;
 };
@@ -67,17 +70,37 @@ export const FIELD_LABELS: Record<string, string> = {
 
 const FIELD_ORDER: string[] = [...RECORD_FIELDS];
 
-export function blankTurn(prompt = "", profileId: string | null = null): PromptTurn {
-  return { id: uid(), prompt, thinking: "", output: "", status: "idle", error: "", profileId };
+export function blankTurn(prompt = "", profileId: string | null = null, key = "turn1"): PromptTurn {
+  return { id: uid(), key, prompt, thinking: "", output: "", status: "idle", error: "", profileId };
+}
+
+export function turnNumber(key: string): number | null {
+  const match = /^turn(\d+)$/i.exec(key.trim());
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isInteger(value) ? value : null;
+}
+
+export function turnLabel(key: string, index: number): string {
+  const number = turnNumber(key);
+  return `Turn ${number ?? index + 1}`;
+}
+
+export function nextTurnKey(turns: { key: string }[]): string {
+  const numbers = turns.map((turn) => turnNumber(turn.key) ?? 0);
+  const max = numbers.length ? Math.max(...numbers) : 0;
+  return `turn${max + 1}`;
 }
 
 export function blankCard(section: SectionKind): PlannerCard {
   return {
     id: uid(),
     section,
+    traceid: "",
     imported: false,
     fields: {},
     sysPrompt: "",
+    systemField: "system_program",
     turns: [blankTurn()],
     authStripped: false,
   };
@@ -247,48 +270,122 @@ export function parsePlannerJsonl(text: string): ParsedEnvelope {
   return parsePlannerRecords(items);
 }
 
+const SYSTEM_FIELDS = ["system_program", "system_prompt", "sysPrompt"] as const;
+const USER_FIELDS = ["user_program", "user_prompt", "userPrompt"] as const;
+
+function pickText(record: Record<string, unknown>, keys: readonly string[]): { key: string; text: string } | null {
+  for (const key of keys) {
+    if (typeof record[key] === "string") return { key, text: record[key] as string };
+  }
+  return null;
+}
+
+function userText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!isRecord(value)) return "";
+  return pickText(value, USER_FIELDS)?.text ?? "";
+}
+
+function stageTurns(stage: Record<string, unknown>, profileId: string | null): PromptTurn[] {
+  return Object.keys(stage)
+    .map((key) => ({ key, number: turnNumber(key) }))
+    .filter((item): item is { key: string; number: number } => item.number != null)
+    .sort((left, right) => left.number - right.number)
+    .map(({ key }) => ({ ...blankTurn(userText(stage[key]), profileId, key) }));
+}
+
+function stageExtras(stage: Record<string, unknown>): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(stage)) {
+    if ((SYSTEM_FIELDS as readonly string[]).includes(key) || turnNumber(key) != null) continue;
+    extras[key] = value;
+  }
+  return extras;
+}
+
+function lineExtras(record: Record<string, unknown>): Record<string, unknown> {
+  const extras: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (key === "plan" || key === "summary") continue;
+    extras[key] = value;
+  }
+  return extras;
+}
+
+function endpointsIn(record: Record<string, unknown>): EndpointCandidate[] {
+  const found = [...endpointCandidates(record)];
+  for (const key of ["plan", "summary"]) {
+    if (isRecord(record[key])) found.push(...endpointCandidates(record[key]));
+  }
+  const seen = new Set<string>();
+  return found.filter((item) => {
+    if (seen.has(item.url)) return false;
+    seen.add(item.url);
+    return true;
+  });
+}
+
+function cardFromStage(
+  section: SectionKind,
+  stage: Record<string, unknown>,
+  traceid: string,
+  extras: Record<string, unknown>,
+  profileId: string | null,
+  authStripped: boolean,
+): PlannerCard {
+  const system = pickText(stage, SYSTEM_FIELDS);
+  const turns = stageTurns(stage, profileId);
+  return {
+    id: uid(),
+    section,
+    traceid,
+    imported: true,
+    fields: { ...extras, ...stageExtras(stage) },
+    sysPrompt: system?.text ?? "",
+    systemField: system?.key ?? "system_program",
+    turns: turns.length ? turns : [blankTurn("", profileId, "turn1")],
+    authStripped,
+  };
+}
+
+function fallbackCard(record: Record<string, unknown>, profileId: string | null, authStripped: boolean): PlannerCard | null {
+  const system = pickText(record, SYSTEM_FIELDS);
+  const user = pickText(record, USER_FIELDS);
+  if (!system && !user) return null;
+  const fields = { ...record };
+  for (const key of [...SYSTEM_FIELDS, ...USER_FIELDS]) delete fields[key];
+  return {
+    id: uid(),
+    section: "plan",
+    traceid: textOf(record.traceid),
+    imported: true,
+    fields,
+    sysPrompt: system?.text ?? "",
+    systemField: system?.key ?? "system_program",
+    turns: [blankTurn(user?.text ?? "", profileId, "turn1")],
+    authStripped,
+  };
+}
+
 export function templateJsonl(): string {
-  const sharedParams = {
-    model: "deepseek-v4-flash",
-    provider: "qwen-provider",
-    temperature: 0.01,
-    maxTokens: 4096,
-    contextWindow: 262144,
-    clientType: "stream",
-    connectTimeout: 5000,
-    readTimeout: 180000,
-    chat_template_kwargs: { enable_thinking: false },
-    headers: { Authorization: "" },
-    fallback: ["step1e-stream"],
+  const current = {
+    traceid: "demo-1",
+    plan: {
+      system_program: "## 规划系统提示词\n你是规划模块……",
+      turn1: { user_program: "现在请你根据下文……\n##用户问题:\n示例问题一" },
+      turn2: { user_program: "根据上一轮工具结果继续规划……" },
+    },
+    summary: {
+      system_program: "## 总结系统提示词\n你是总结模块……",
+      turn1: { user_program: "请根据规划与工具结果写最终回答……" },
+    },
   };
-  const plan = {
-    code: "planner-label",
-    name: "规划模型",
-    desc: "主接口：http://10.181.64.4/label/v1/chat/completions",
-    version: 1,
-    sysPrompt: "你是规划模块",
-    userPrompt: "##用户问题:\n",
-    isUse: false,
-    lastNode: null,
-    modelUrl: "http://10.181.64.4/label/v1/chat/completions",
-    modelParams: sharedParams,
-    testUrl: null,
-    relatedCorpus: null,
-    category: null,
-    createDate: "",
-    updateDate: "",
+  const future = {
+    traceid: "demo-2-future",
+    plan: { system_prompt: "规划系统提示词（未来字段名）", turn1: { user_prompt: "用户提示词 turn1" } },
+    summary: { system_prompt: "总结系统提示词（未来字段名）", turn1: { user_prompt: "总结用户提示词" } },
   };
-  const summary = {
-    ...plan,
-    code: "summary-label",
-    name: "总结模型",
-    desc: "总结接口：http://10.181.64.4/summary/v1/chat/completions",
-    sysPrompt: "你负责总结",
-    userPrompt: "请总结",
-    modelUrl: "http://10.181.64.4/summary/v1/chat/completions",
-    modelParams: { ...sharedParams, model: "summary-model" },
-  };
-  return `${JSON.stringify(plan)}\n${JSON.stringify(summary)}\n`;
+  return `${JSON.stringify(current)}\n${JSON.stringify(future)}\n`;
 }
 
 export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnvelope {
@@ -298,24 +395,29 @@ export function parsePlannerRecords(data: Record<string, unknown>[]): ParsedEnve
   let authStripped = false;
   let primaryProfileId: string | null = null;
   for (const item of data) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    if (!isRecord(item)) continue;
     const redacted = redactAuthorization(item);
     authStripped = authStripped || redacted.stripped;
     const fields = redacted.value as Record<string, unknown>;
-    const seeded = profilesForRecord(fields);
+    const seeded = endpointsIn(fields).map((endpoint) => profileForEndpoint(endpoint.label, endpoint.url, fields.modelParams));
     if (!primaryProfileId && seeded[0]) primaryProfileId = seeded[0].id;
     profiles.push(...seeded);
-    const sysPrompt = typeof fields.sysPrompt === "string" ? fields.sysPrompt : "";
-    const userPrompt = typeof fields.userPrompt === "string" ? fields.userPrompt : "";
-    records.push({
-      id: uid(),
-      section: classifyRecord(fields),
-      imported: true,
-      fields,
-      sysPrompt,
-      turns: [blankTurn(userPrompt, seeded[0]?.id ?? null)],
-      authStripped: redacted.stripped,
-    });
+    const profileId = seeded[0]?.id ?? null;
+    const traceid = textOf(fields.traceid);
+    const extras = lineExtras(fields);
+    let added = false;
+    if (isRecord(fields.plan)) {
+      records.push(cardFromStage("plan", fields.plan, traceid, extras, profileId, redacted.stripped));
+      added = true;
+    }
+    if (isRecord(fields.summary)) {
+      records.push(cardFromStage("summary", fields.summary, traceid, extras, profileId, redacted.stripped));
+      added = true;
+    }
+    if (!added) {
+      const fallback = fallbackCard(fields, profileId, redacted.stripped);
+      if (fallback) records.push(fallback);
+    }
   }
   if (!records.length) throw new Error("JSONL 里没有可用记录");
   return { records, profiles, primaryProfileId, authStripped };
@@ -350,10 +452,14 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
   return {
     id: record.id,
     section,
+    traceid: typeof record.traceid === "string" ? record.traceid : "",
     imported: record.imported === true,
     fields: record.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? (record.fields as Record<string, unknown>) : {},
     sysPrompt: typeof record.sysPrompt === "string" ? record.sysPrompt : "",
-    turns: turns.length ? turns : [blankTurn()],
+    systemField: typeof record.systemField === "string" ? record.systemField : "system_program",
+    turns: turns.length
+      ? turns.map((turn, index) => ({ ...turn, key: typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}` }))
+      : [blankTurn()],
     authStripped: record.authStripped === true,
   };
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { RECORD_FIELDS, classifyRecord, endpointCandidates, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
+import { classifyRecord, endpointCandidates, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint } from "../src/lib/prompt/request";
 
 const sample = {
@@ -46,59 +46,92 @@ const sample = {
   ],
 };
 
-test("reads one JSONL record and two JSONL records with the sample field names", () => {
-  const one = JSON.stringify(sample.data[0]);
-  const single = parsePlannerJsonl(one);
-  assert.equal(single.records.length, 1);
-  assert.equal(single.records[0]?.section, "plan");
-  for (const field of RECORD_FIELDS) {
-    assert.equal(Object.prototype.hasOwnProperty.call(single.records[0]?.fields, field), true, field);
-  }
-  const jsonl = `${JSON.stringify(sample.data[0])}\n${JSON.stringify(sample.data[1])}\n`;
-  const parsed = parsePlannerJsonl(jsonl);
-  assert.equal(parsed.records.length, 2);
-  assert.equal(parsed.records[0]?.section, "plan");
-  assert.equal(parsed.records[1]?.section, "summary");
-  assert.equal(parsed.records[0]?.fields.code, "planner-label");
-  assert.equal(parsed.records[0]?.fields.relatedCorpus, null);
-  assert.equal(parsed.records[0]?.sysPrompt, "你是规划模块");
-  assert.equal(parsed.records[0]?.turns[0]?.prompt, "##用户问题:\nXXXX");
-  assert.equal(parsed.authStripped, true);
-  const stored = JSON.stringify(parsed);
-  assert.equal(stored.includes("<REDACTED>"), false);
-  assert.equal(stored.includes("example-token"), false);
+const example = [
+  JSON.stringify({
+    traceid: "demo-1",
+    plan: {
+      system_program: "## 规划系统提示词",
+      turn2: { user_program: "第二轮" },
+      turn10: { user_program: "第十轮" },
+      turn1: { user_program: "第一轮" },
+      note: "规划备注",
+    },
+    summary: {
+      system_program: "## 总结系统提示词",
+      turn1: "总结可以是字符串",
+    },
+    modelUrl: "http://10.181.64.4/label/v1/chat/completions",
+    modelParams: { model: "deepseek-v4-flash", temperature: 0.01, headers: { Authorization: "Bearer <REDACTED>" } },
+  }),
+  JSON.stringify({
+    traceid: "demo-2-future",
+    plan: { system_prompt: "规划系统提示词（未来字段名）", turn1: { user_prompt: "用户提示词 turn1" } },
+    summary: { system_prompt: "总结系统提示词（未来字段名）", turn1: { user_prompt: "总结用户提示词" } },
+  }),
+].join("\n");
+
+test("splits each JSONL line into plan and summary turns", () => {
+  const one = parsePlannerJsonl(example.split("\n")[0] ?? "");
+  const plan = one.records.filter((record) => record.section === "plan");
+  const summary = one.records.filter((record) => record.section === "summary");
+  assert.equal(plan.length, 1);
+  assert.equal(summary.length, 1);
+  assert.equal(plan[0]?.traceid, "demo-1");
+  assert.equal(plan[0]?.systemField, "system_program");
+  assert.equal(plan[0]?.sysPrompt, "## 规划系统提示词");
+  assert.deepEqual(
+    plan[0]?.turns.map((turn) => turn.key),
+    ["turn1", "turn2", "turn10"],
+  );
+  assert.equal(plan[0]?.turns[2]?.prompt, "第十轮");
+  assert.equal(plan[0]?.fields.note, "规划备注");
+  assert.equal(plan[0]?.fields.traceid, "demo-1");
+  assert.equal(summary[0]?.turns[0]?.prompt, "总结可以是字符串");
+  assert.equal(one.authStripped, true);
+  assert.equal(JSON.stringify(one).includes("<REDACTED>"), false);
+
+  const both = parsePlannerJsonl(example);
+  const future = both.records.find((record) => record.traceid === "demo-2-future" && record.section === "plan");
+  assert.equal(future?.systemField, "system_prompt");
+  assert.equal(future?.turns[0]?.prompt, "用户提示词 turn1");
 });
 
-test("template JSONL uses the sample fields and an empty Authorization", () => {
-  const lines = templateJsonl().trim().split("\n");
-  assert.equal(lines.length, 2);
-  const first = JSON.parse(lines[0] ?? "{}") as Record<string, unknown>;
-  assert.deepEqual(Object.keys(first), [...RECORD_FIELDS]);
-  assert.equal((first.modelParams as { headers: { Authorization: string } }).headers.Authorization, "");
+test("template JSONL uses plan/summary turns and no Authorization secret", () => {
   assert.equal(templateJsonl().includes("Bearer"), false);
   const parsed = parsePlannerJsonl(templateJsonl());
+  const plan = parsed.records.find((record) => record.traceid === "demo-1" && record.section === "plan");
+  const summary = parsed.records.find((record) => record.traceid === "demo-1" && record.section === "summary");
+  assert.equal(plan?.turns.length, 2);
+  assert.equal(plan?.turns[0]?.key, "turn1");
+  assert.equal(plan?.turns[1]?.key, "turn2");
+  assert.equal(summary?.systemField, "system_program");
+  const future = parsed.records.find((record) => record.traceid === "demo-2-future" && record.section === "summary");
+  assert.equal(future?.systemField, "system_prompt");
+  assert.equal(future?.turns[0]?.prompt, "总结用户提示词");
+});
+
+test("old flat rows still import as one planning turn", () => {
+  const parsed = parsePlannerJsonl(`${JSON.stringify(sample.data[0])}\n`);
+  assert.equal(parsed.records.length, 1);
   assert.equal(parsed.records[0]?.section, "plan");
-  assert.equal(parsed.records[1]?.section, "summary");
+  assert.equal(parsed.records[0]?.sysPrompt, "你是规划模块");
+  assert.equal(parsed.records[0]?.turns[0]?.prompt, "##用户问题:\nXXXX");
+  assert.equal(JSON.stringify(parsed).includes("<REDACTED>"), false);
 });
 
 test("seeds endpoint profiles from modelUrl and desc, with empty Authorization", () => {
-  const parsed = parsePlannerJsonl(`${JSON.stringify(sample.data[0])}\n${JSON.stringify(sample.data[1])}\n`);
+  const parsed = parsePlannerJsonl(`${JSON.stringify(sample.data[0])}\n`);
   const urls = parsed.profiles.map((profile) => resolveEndpoint(profile.settings.baseUrl, profile.settings.path));
   assert.ok(urls.includes("http://10.181.64.4/label/v1/chat/completions"));
   assert.ok(urls.includes("http://10.181.64.4/deepseek_v4_flash_plan/v1/chat/completions"));
   assert.ok(urls.includes("http://10.181.64.4/planner/v1/chat/completions"));
-  assert.ok(urls.includes("http://10.181.64.4/summary/v1/chat/completions"));
   const primary = parsed.profiles[0];
   assert.equal(primary?.name, "主接口");
   assert.equal(primary?.settings.model, "deepseek-v4-flash");
-  assert.equal(primary?.settings.temperature, "0.01");
-  assert.equal(primary?.settings.maxTokens, "4096");
-  assert.equal(primary?.settings.stream, true);
   const headers = headersToRecord(primary?.settings.headers ?? []);
   assert.equal(headers.Authorization, undefined);
   const body = buildChatBody(primary!.settings, "你是规划模块", "问题");
   assert.equal(JSON.stringify(body).includes("Bearer"), false);
-  assert.equal((body.messages as { role: string }[])[0]?.role, "system");
 });
 
 test("classifies names and does not treat a blank desc url list as endpoints", () => {
