@@ -218,38 +218,27 @@ export function PlannerWorkspace({
           </ul>
         </aside>
       )}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="shrink-0 border-b border-[#e4d9c8] bg-[#f3efe6] px-4 py-3">
-          <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
-                <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
-                <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
-                <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
-              </div>
-              <button type="button" className={`${btnSecondary} ml-auto shrink-0`} onClick={() => setExpandAll((current) => current + 1)}>
-                全部展开
-              </button>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 px-4 py-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
+              <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
+              <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
+              <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
             </div>
-            {records.length > 0 && !selectedCard && (
-              <p className="text-sm text-[#6d665c]">这条记录没有{section === "plan" ? "规划" : "总结"}内容。</p>
-            )}
-            {shown.map((card) =>
-              cardAbovePrompt(card) ? (
-                <div key={`${card.id}-above`} className="rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
-                  <CardAbovePrompt card={card} section={section} extrasOpen={extrasOpen} onExtrasToggle={setExtrasOpen} />
-                </div>
-              ) : null,
-            )}
+            <button type="button" className={`${btnSecondary} ml-auto shrink-0`} onClick={() => setExpandAll((current) => current + 1)}>
+              全部展开
+            </button>
           </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="mx-auto flex w-full max-w-[1760px] flex-col gap-3 px-4 py-4">
-            {shown.map((card) => (
-              <article
-                key={card.id}
-                className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3"
-              >
+
+          {records.length > 0 && !selectedCard && (
+            <p className="text-sm text-[#6d665c]">这条记录没有{section === "plan" ? "规划" : "总结"}内容。</p>
+          )}
+
+          {shown.map((card) => (
+            <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
+              {cardAbovePrompt(card) ? <CardAbovePrompt card={card} section={section} extrasOpen={extrasOpen} onExtrasToggle={setExtrasOpen} /> : null}
+              <div className="sticky top-0 z-10 -mx-3 bg-[#fbf7f0] px-3 py-2 shadow-[0_8px_8px_-8px_rgba(28,25,21,0.35)]">
                 <SystemPromptField
                   field={card.systemField}
                   value={card.sysPrompt}
@@ -257,44 +246,44 @@ export function PlannerWorkspace({
                   expandAll={expandAll}
                   onChange={(value) => updateCard(card.id, (current) => ({ ...current, sysPrompt: value }))}
                 />
+              </div>
 
-                {card.turns.map((turn, index) => (
-                  <TurnBlock
-                    key={turn.id}
-                    index={index}
-                    turn={turn}
-                    profiles={profiles}
-                    activeProfileId={activeProfileId}
-                    running={runningTurnId === turn.id}
-                    busy={runningTurnId !== null}
-                    expandAll={expandAll}
-                    onChange={(patch) =>
-                      updateCard(card.id, (current) => ({
-                        ...current,
-                        turns: current.turns.map((item) => (item.id === turn.id ? { ...item, ...patch } : item)),
-                      }))
-                    }
-                    onRun={() => onRun(section, card.id, turn.id)}
-                    onCancel={onCancel}
-                  />
-                ))}
-
-                <button
-                  type="button"
-                  className={btnSecondary}
-                  disabled={runningTurnId !== null}
-                  onClick={() =>
+              {card.turns.map((turn, index) => (
+                <TurnBlock
+                  key={turn.id}
+                  index={index}
+                  turn={turn}
+                  profiles={profiles}
+                  activeProfileId={activeProfileId}
+                  running={runningTurnId === turn.id}
+                  busy={runningTurnId !== null}
+                  expandAll={expandAll}
+                  onChange={(patch) =>
                     updateCard(card.id, (current) => ({
                       ...current,
-                      turns: [...current.turns, blankTurn("", activeProfileId, nextTurnKey(current.turns))],
+                      turns: current.turns.map((item) => (item.id === turn.id ? { ...item, ...patch } : item)),
                     }))
                   }
-                >
-                  添加用户提示词
-                </button>
-              </article>
-            ))}
-          </div>
+                  onRun={() => onRun(section, card.id, turn.id)}
+                  onCancel={onCancel}
+                />
+              ))}
+
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={runningTurnId !== null}
+                onClick={() =>
+                  updateCard(card.id, (current) => ({
+                    ...current,
+                    turns: [...current.turns, blankTurn("", activeProfileId, nextTurnKey(current.turns))],
+                  }))
+                }
+              >
+                添加用户提示词
+              </button>
+            </article>
+          ))}
         </div>
       </div>
     </div>
