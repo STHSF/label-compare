@@ -138,17 +138,12 @@ export function PlannerWorkspace({
             </p>
           )}
 
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            系统提示词
-            <span className="text-xs font-normal text-[#6d665c]">{card.systemField}</span>
-            <textarea
-              className={`${textareaClass} min-h-40`}
-              value={card.sysPrompt}
-              disabled={runningTurnId !== null}
-              placeholder="system_program 或 system_prompt"
-              onChange={(event) => updateCard(card.id, (current) => ({ ...current, sysPrompt: event.target.value }))}
-            />
-          </label>
+          <SystemPromptField
+            field={card.systemField}
+            value={card.sysPrompt}
+            disabled={runningTurnId !== null}
+            onChange={(value) => updateCard(card.id, (current) => ({ ...current, sysPrompt: value }))}
+          />
 
           {card.turns.map((turn, index) => (
             <TurnBlock
@@ -270,6 +265,9 @@ function TurnBlock({
   const foldable = turnNumber(turn.key) != null;
   const [open, setOpen] = useState(true);
   const [thinkingOpen, setThinkingOpen] = useState(true);
+  const [promptExpanded, setPromptExpanded] = useState(false);
+  const [thinkingExpanded, setThinkingExpanded] = useState(false);
+  const [outputExpanded, setOutputExpanded] = useState(false);
   useEffect(() => {
     if (running) setOpen(true);
   }, [running]);
@@ -291,7 +289,10 @@ function TurnBlock({
                 <span className="ml-2 truncate text-xs font-normal text-[#8a8175]">{turn.prompt.replace(/\s+/g, " ").slice(0, 42)}</span>
               )}
             </span>
-            <span className="shrink-0 text-xs font-normal text-[#6d665c]">{open ? "收起本轮" : "展开本轮"}</span>
+            <span className="inline-flex shrink-0 items-center">
+              <TurnChevron open={open} />
+              <span className="sr-only">{open ? "收起本轮" : "展开本轮"}</span>
+            </span>
           </button>
         ) : (
           <h3 className="min-w-0 text-sm font-medium">
@@ -307,8 +308,11 @@ function TurnBlock({
       </div>
       {open && (
         <>
+      <div className="flex justify-end">
+        <ContentSizeButton expanded={promptExpanded} onClick={() => setPromptExpanded((current) => !current)} />
+      </div>
       <textarea
-        className={`${textareaClass} min-h-28 bg-white`}
+        className={`${textareaClass} overflow-y-auto bg-white ${promptExpanded ? "h-64 min-h-64" : "h-28 min-h-28"}`}
         value={turn.prompt}
         disabled={busy}
         placeholder="发给模型的 user 消息。可以改模板，并填上用户问题。"
@@ -355,6 +359,10 @@ function TurnBlock({
           readOnly
           thinkingOpen={thinkingOpen}
           onToggleThinking={() => setThinkingOpen((current) => !current)}
+          thinkingExpanded={thinkingExpanded}
+          onToggleThinkingSize={() => setThinkingExpanded((current) => !current)}
+          outputExpanded={outputExpanded}
+          onToggleOutputSize={() => setOutputExpanded((current) => !current)}
           thinkingPlaceholder="导入的 JSONL 里没有原始思考过程。"
           outputPlaceholder="导入的 JSONL 里没有原始 output。"
         />
@@ -365,6 +373,10 @@ function TurnBlock({
           note={note}
           thinkingOpen={thinkingOpen}
           onToggleThinking={() => setThinkingOpen((current) => !current)}
+          thinkingExpanded={thinkingExpanded}
+          onToggleThinkingSize={() => setThinkingExpanded((current) => !current)}
+          outputExpanded={outputExpanded}
+          onToggleOutputSize={() => setOutputExpanded((current) => !current)}
           thinkingPlaceholder="本次模型调用的思考过程。"
           outputPlaceholder="本次模型调用的 output。"
           onThinking={(value) => onChange({ thinking: value })}
@@ -385,6 +397,10 @@ function ResultColumn({
   note,
   thinkingOpen,
   onToggleThinking,
+  thinkingExpanded,
+  onToggleThinkingSize,
+  outputExpanded,
+  onToggleOutputSize,
   thinkingPlaceholder,
   outputPlaceholder,
   onThinking,
@@ -397,6 +413,10 @@ function ResultColumn({
   note?: string;
   thinkingOpen: boolean;
   onToggleThinking: () => void;
+  thinkingExpanded: boolean;
+  onToggleThinkingSize: () => void;
+  outputExpanded: boolean;
+  onToggleOutputSize: () => void;
   thinkingPlaceholder: string;
   outputPlaceholder: string;
   onThinking?: (value: string) => void;
@@ -406,19 +426,22 @@ function ResultColumn({
     <div className="flex flex-col gap-2 rounded-md border border-[#e4d9c8] bg-white p-2">
       <h4 className="text-sm font-medium">{title}</h4>
       <div className="flex flex-col gap-1">
-        <button
-          type="button"
-          className="flex items-center justify-between text-left text-sm font-medium"
-          aria-expanded={thinkingOpen}
-          onClick={onToggleThinking}
-        >
-          <span>思考过程{note ? <span className="ml-2 text-xs font-normal text-[#6d665c]">{note}</span> : null}</span>
-          <span className="text-xs font-normal text-[#6d665c]">{thinkingOpen ? "收起" : "展开"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center justify-between text-left text-sm font-medium"
+            aria-expanded={thinkingOpen}
+            onClick={onToggleThinking}
+          >
+            <span>思考过程{note ? <span className="ml-2 text-xs font-normal text-[#6d665c]">{note}</span> : null}</span>
+            <span className="text-xs font-normal text-[#6d665c]">{thinkingOpen ? "收起" : "展开"}</span>
+          </button>
+          {thinkingOpen && <ContentSizeButton expanded={thinkingExpanded} onClick={onToggleThinkingSize} />}
+        </div>
         {thinkingOpen && (
           <textarea
             rows={1}
-            className={`${textareaClass} h-11 min-h-11 resize-none overflow-y-auto ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+            className={`${textareaClass} resize-none overflow-y-auto ${thinkingExpanded ? "h-40 min-h-40" : "h-11 min-h-11"} ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
             value={thinking}
             readOnly={readOnly}
             placeholder={thinkingPlaceholder}
@@ -426,18 +449,79 @@ function ResultColumn({
           />
         )}
       </div>
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        output
-        <span className="text-xs font-normal text-[#6d665c]">{readOnly ? "导入原文" : "本次调用"}</span>
+      <div className="flex flex-col gap-1 text-sm font-medium">
+        <div className="flex items-center justify-between gap-2">
+          <span>
+            output
+            <span className="ml-2 text-xs font-normal text-[#6d665c]">{readOnly ? "导入原文" : "本次调用"}</span>
+          </span>
+          <ContentSizeButton expanded={outputExpanded} onClick={onToggleOutputSize} />
+        </div>
         <textarea
-          className={`${textareaClass} min-h-28 ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
+          className={`${textareaClass} overflow-y-auto ${outputExpanded ? "h-64 min-h-64" : "h-28 min-h-28"} ${readOnly ? "bg-[#f7f3ec]" : "bg-white"}`}
           value={output}
           readOnly={readOnly}
           placeholder={outputPlaceholder}
           onChange={(event) => onOutput?.(event.target.value)}
         />
-      </label>
+      </div>
     </div>
+  );
+}
+
+function SystemPromptField({
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: string;
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 text-sm font-medium">
+          系统提示词
+          <span className="ml-2 text-xs font-normal text-[#6d665c]">{field}</span>
+        </div>
+        <ContentSizeButton expanded={expanded} onClick={() => setExpanded((current) => !current)} />
+      </div>
+      <textarea
+        className={`${textareaClass} overflow-y-auto ${expanded ? "h-80 min-h-80" : "h-40 min-h-40"}`}
+        value={value}
+        disabled={disabled}
+        placeholder="system_program 或 system_prompt"
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+function ContentSizeButton({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="shrink-0 text-xs font-medium text-[#1e3a5f] hover:underline"
+      aria-expanded={expanded}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {expanded ? "收起内容" : "展开内容"}
+    </button>
+  );
+}
+
+function TurnChevron({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 shrink-0 text-[#5c564e] transition-transform ${open ? "rotate-90" : ""}`}>
+      <path d="M7.5 4.5 13 10l-5.5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
