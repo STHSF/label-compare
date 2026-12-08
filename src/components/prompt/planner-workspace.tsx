@@ -48,6 +48,11 @@ export function PlannerWorkspace({
   const selectedCard = selected ? (section === "plan" ? selected.plan : selected.summary) : null;
   const [placeholders, setPlaceholders] = useState(() => ({ plan: blankCard("plan"), summary: blankCard("summary") }));
   const shown = selectedCard ? [selectedCard] : records.length ? [] : [placeholders[section]];
+  const [expandAll, setExpandAll] = useState(0);
+  const [extrasOpen, setExtrasOpen] = useState(false);
+  useEffect(() => {
+    if (expandAll) setExtrasOpen(true);
+  }, [expandAll]);
 
   function updateCard(cardId: string, patch: (card: PlannerCard) => PlannerCard) {
     const source = section === "plan" ? plan : summary;
@@ -99,10 +104,15 @@ export function PlannerWorkspace({
       )}
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
     <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 py-4">
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
-        <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
-        <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
-        <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="配置类型">
+          <TabButton active={section === "plan"} label="规划" onClick={() => onSection("plan")} />
+          <TabButton active={section === "summary"} label="总结" onClick={() => onSection("summary")} />
+          <span className="text-xs text-[#6d665c]">左侧选一条记录，右侧只显示这一条的规划和总结。</span>
+        </div>
+        <button type="button" className={`${btnSecondary} ml-auto shrink-0`} onClick={() => setExpandAll((current) => current + 1)}>
+          全部展开
+        </button>
       </div>
 
       {records.length > 0 && !selectedCard && (
@@ -111,19 +121,12 @@ export function PlannerWorkspace({
 
       {shown.map((card) => (
         <article key={card.id} className="flex flex-col gap-3 rounded-xl border border-[#e4d9c8] bg-[#fbf7f0] p-3">
-          <header className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-base font-medium">{section === "plan" ? "规划" : "总结"}</h2>
-            <span className="text-xs text-[#6d665c]">
-              {card.imported
-                ? [card.traceid && `trace_id ${card.traceid}`, textOf(card.fields.question) && `问题 ${textOf(card.fields.question)}`, textOf(card.fields.time) && String(card.fields.time)]
-                    .filter(Boolean)
-                    .join(" · ") || "已导入"
-                : "尚未导入"}
-            </span>
-          </header>
-
           {card.imported && Object.keys(card.fields).length > 0 ? (
-            <details className="rounded-md border border-[#e4d9c8] bg-white px-3 py-2">
+            <details
+              className="rounded-md border border-[#e4d9c8] bg-white px-3 py-2"
+              open={extrasOpen}
+              onToggle={(event) => setExtrasOpen(event.currentTarget.open)}
+            >
               <summary className="cursor-pointer text-sm text-[#6d665c]">其他字段</summary>
               <div className="mt-2">
                 <RecordFields card={card} />
@@ -142,6 +145,7 @@ export function PlannerWorkspace({
             field={card.systemField}
             value={card.sysPrompt}
             disabled={runningTurnId !== null}
+            expandAll={expandAll}
             onChange={(value) => updateCard(card.id, (current) => ({ ...current, sysPrompt: value }))}
           />
 
@@ -154,6 +158,7 @@ export function PlannerWorkspace({
               activeProfileId={activeProfileId}
               running={runningTurnId === turn.id}
               busy={runningTurnId !== null}
+              expandAll={expandAll}
               onChange={(patch) =>
                 updateCard(card.id, (current) => ({
                   ...current,
@@ -236,6 +241,7 @@ function TurnBlock({
   activeProfileId,
   running,
   busy,
+  expandAll,
   onChange,
   onRun,
   onCancel,
@@ -246,6 +252,7 @@ function TurnBlock({
   activeProfileId: string;
   running: boolean;
   busy: boolean;
+  expandAll: number;
   onChange: (patch: Partial<PromptTurn>) => void;
   onRun: () => void;
   onCancel: () => void;
@@ -260,6 +267,14 @@ function TurnBlock({
   useEffect(() => {
     if (running) setOpen(true);
   }, [running]);
+  useEffect(() => {
+    if (!expandAll) return;
+    setOpen(true);
+    setThinkingOpen(true);
+    setPromptExpanded(true);
+    setThinkingExpanded(true);
+    setOutputExpanded(true);
+  }, [expandAll]);
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-[#e4d9c8] bg-[#f3efe6] p-3">
       <div className="flex items-center justify-between gap-2">
@@ -460,14 +475,19 @@ function SystemPromptField({
   field,
   value,
   disabled,
+  expandAll,
   onChange,
 }: {
   field: string;
   value: string;
   disabled: boolean;
+  expandAll: number;
   onChange: (value: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (expandAll) setExpanded(true);
+  }, [expandAll]);
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -512,6 +532,3 @@ function TurnChevron({ open }: { open: boolean }) {
   );
 }
 
-function textOf(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
