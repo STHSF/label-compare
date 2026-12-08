@@ -30,7 +30,7 @@ npm run build
 
 ## 提示词调用
 
-`/prompt/` 用系统提示词和用户提示词调用 OpenAI 兼容的 Chat Completions。默认地址是 `http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions`，模型 `ds41-flash`，`enable_thinking` 为 true，`temperature` 为 0.01，`stream` 默认是字符串 `"False"`，`chat_template_kwargs` 默认 `{ "thinking": false, "reasoning_effort": "high" }`。请求头里的 `biz` 默认是 `{"agent":"batch_run","plat":"postman","type":""}`。`Authorization` 默认为空，填在「模型配置」里，只保存在这台浏览器。
+`/prompt/` 用系统提示词和用户提示词调用 OpenAI 兼容的 Chat Completions。默认地址是 `http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions`，模型 `ds41-flash`，`enable_thinking` 为 true，`temperature` 为 0.01，`stream` 默认是字符串 `"False"`，`chat_template_kwargs` 默认 `{ "thinking": false, "reasoning_effort": "high" }`。请求头里的 `biz` 默认是 `{"agent":"batch_run","plat":"postman","type":""}`。`Authorization` 默认为空，填在「模型配置」里，只保存在这台浏览器。模型调用旁边的「模型版本」切换已保存的接口配置；默认版本是 `ds41-flash`。在「模型配置」里可以新增、改名和删除，正在编辑的就是当前选中的版本，批量调用也使用它。
 
 静态页面由浏览器直接请求接口，接口需要允许跨域。`npm run dev` 会临时挂上 `/api/proxy`，可在配置里勾选「通过本地代理调用」；`npm run build` 会去掉这个路由，GitHub Pages 仍然是纯静态导出。
 

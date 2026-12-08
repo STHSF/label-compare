@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 47291",
     "lint": "eslint",
-    "test": "tsx --test tests/review.test.mts tests/prompt-parse.test.ts tests/prompt-request.test.ts tests/prompt-table.test.ts"
+    "test": "tsx --test tests/review.test.mts tests/prompt-parse.test.ts tests/prompt-request.test.ts tests/prompt-table.test.ts tests/prompt-profiles.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

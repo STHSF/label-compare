@@ -46,11 +46,26 @@ export type Row = Draft & {
   question: string;
 };
 
-export type SavedConfig = {
+export type ModelProfile = {
   id: string;
   name: string;
   settings: Settings;
 };
+
+export const DEFAULT_PROFILE_ID = "profile-ds41-flash";
+export const DEFAULT_PROFILE_NAME = "ds41-flash";
+
+export function defaultProfiles(): ModelProfile[] {
+  return [{ id: DEFAULT_PROFILE_ID, name: DEFAULT_PROFILE_NAME, settings: defaultSettings() }];
+}
+
+export function nextProfileName(profiles: ModelProfile[]): string {
+  const names = new Set(profiles.map((profile) => profile.name.trim()));
+  if (!names.has("新模型")) return "新模型";
+  let index = 2;
+  while (names.has(`新模型 ${index}`)) index += 1;
+  return `新模型 ${index}`;
+}
 
 export const NO_THINKING_NOTE =
   "这次响应没有单独的思考内容。已检查 reasoning_content、reasoning、thinking、reasoning_details，以及正文中的 <think> 标签。";

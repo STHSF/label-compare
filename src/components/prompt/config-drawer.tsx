@@ -3,37 +3,40 @@
 import { useMemo, useState } from "react";
 import { uid } from "@/lib/prompt/id";
 import { buildChatBody, resolveEndpoint, streamBodyValue } from "@/lib/prompt/request";
-import type { HeaderRow, SavedConfig, Settings } from "@/lib/prompt/types";
+import type { HeaderRow, ModelProfile, Settings } from "@/lib/prompt/types";
 import { btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 
 const hasProxy = process.env.NEXT_PUBLIC_HAS_PROXY === "1";
 
 export default function ConfigDrawer({
   open,
+  profiles,
+  activeId,
   settings,
-  saved,
   systemPrompt,
   userPrompt,
   onClose,
-  onChange,
-  onSave,
-  onLoad,
+  onSelect,
+  onRename,
+  onAdd,
   onDelete,
+  onChange,
 }: {
   open: boolean;
+  profiles: ModelProfile[];
+  activeId: string;
   settings: Settings;
-  saved: SavedConfig[];
   systemPrompt: string;
   userPrompt: string;
   onClose: () => void;
-  onChange: (settings: Settings) => void;
-  onSave: (name: string) => void;
-  onLoad: (id: string) => void;
+  onSelect: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onAdd: () => void;
   onDelete: (id: string) => void;
+  onChange: (settings: Settings) => void;
 }) {
-  const [name, setName] = useState("");
-  const [picked, setPicked] = useState("");
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  const active = profiles.find((profile) => profile.id === activeId) ?? profiles[0];
   const preview = useMemo(() => {
     try {
       return resolveEndpoint(settings.baseUrl, settings.path);
@@ -86,6 +89,57 @@ export default function ConfigDrawer({
           </button>
         </div>
         <div className="min-h-0 flex-1 space-y-5 overflow-auto px-4 py-4">
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-medium">模型版本</h3>
+              <button type="button" className={btnSecondary} onClick={onAdd}>
+                新增
+              </button>
+            </div>
+            <p className="text-xs leading-5 text-[#6d665c]">
+              每个版本保存自己的地址、请求头、模型和参数。模型调用和批量调用都使用当前选中的版本。
+            </p>
+            <ul className="overflow-hidden rounded-md border border-[#e4d9c8]" data-testid="profile-list">
+              {profiles.map((profile) => {
+                const selected = profile.id === active?.id;
+                return (
+                  <li key={profile.id} className="border-b border-[#e4d9c8] last:border-b-0">
+                    <button
+                      type="button"
+                      aria-current={selected ? "true" : undefined}
+                      className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm ${
+                        selected ? "bg-[#e7f3f1] font-medium text-[#1c1915]" : "bg-white hover:bg-[#f3efe6]"
+                      }`}
+                      onClick={() => onSelect(profile.id)}
+                    >
+                      <span className="min-w-0 truncate">{profile.name.trim() || "未命名"}</span>
+                      {selected && <span className="shrink-0 text-xs text-[#115e59]">当前</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {active && (
+              <label className="block text-xs text-[#6d665c]">
+                名称
+                <input
+                  className={`${inputClass} mt-1`}
+                  value={active.name}
+                  aria-label="模型版本名称"
+                  onChange={(event) => onRename(active.id, event.target.value)}
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              className={btnSecondary}
+              disabled={profiles.length <= 1}
+              onClick={() => active && onDelete(active.id)}
+            >
+              删除当前版本
+            </button>
+          </section>
+
           <section className="space-y-2">
             <h3 className="text-sm font-medium">接口</h3>
             <label className="block text-xs text-[#6d665c]">
@@ -313,43 +367,6 @@ export default function ConfigDrawer({
             </pre>
           </section>
 
-          <section className="space-y-2 border-t border-[#e4d9c8] pt-4">
-            <h3 className="text-sm font-medium">本机配置</h3>
-            <div className="flex gap-2">
-              <select className={inputClass} value={picked} onChange={(event) => setPicked(event.target.value)} aria-label="已保存的配置">
-                <option value="">已保存的配置</option>
-                {saved.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-              <button type="button" className={btnSecondary} disabled={!picked} onClick={() => onLoad(picked)}>
-                载入
-              </button>
-              <button type="button" className={btnSecondary} disabled={!picked} onClick={() => onDelete(picked)}>
-                删除
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <input
-                className={inputClass}
-                value={name}
-                placeholder="配置名称"
-                onChange={(event) => setName(event.target.value)}
-              />
-              <button
-                type="button"
-                className={btnSecondary}
-                onClick={() => {
-                  onSave(name);
-                  setName("");
-                }}
-              >
-                保存
-              </button>
-            </div>
-          </section>
         </div>
       </div>
     </div>

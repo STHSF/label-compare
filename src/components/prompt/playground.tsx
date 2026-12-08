@@ -11,11 +11,13 @@ import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage"
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
 import {
   NO_THINKING_NOTE,
+  defaultProfiles,
   defaultSettings,
   emptyDraft,
+  nextProfileName,
   type Draft,
+  type ModelProfile,
   type Row,
-  type SavedConfig,
   type Settings,
 } from "@/lib/prompt/types";
 
@@ -31,9 +33,10 @@ function rowsReducer(state: Row[], action: { type: "set"; rows: Row[] } | { type
 }
 
 export default function Playground() {
+  const initialProfiles = defaultProfiles();
   const [hydrated, setHydrated] = useState(false);
-  const [settings, setSettings] = useState<Settings>(defaultSettings);
-  const [saved, setSaved] = useState<SavedConfig[]>([]);
+  const [profiles, setProfiles] = useState<ModelProfile[]>(initialProfiles);
+  const [activeProfileId, setActiveProfileId] = useState(initialProfiles[0].id);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [rows, dispatchRows] = useReducerState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,18 +67,62 @@ export default function Playground() {
     else setDraft((current) => ({ ...current, ...partial }));
   }, []);
 
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? profiles[0];
+  const settings = activeProfile?.settings ?? defaultSettings();
+
+  function updateSettings(next: Settings) {
+    if (!activeProfile) return;
+    const id = activeProfile.id;
+    setProfiles((list) => list.map((profile) => (profile.id === id ? { ...profile, settings: next } : profile)));
+  }
+
+  function selectProfile(id: string) {
+    if (profiles.some((profile) => profile.id === id)) setActiveProfileId(id);
+  }
+
+  function renameProfile(id: string, name: string) {
+    setProfiles((list) => list.map((profile) => (profile.id === id ? { ...profile, name } : profile)));
+  }
+
+  function addProfile() {
+    const profile: ModelProfile = {
+      id: uid(),
+      name: nextProfileName(profiles),
+      settings: {
+        ...defaultSettings(),
+        headers: defaultSettings().headers.map((header) => ({ ...header, id: uid() })),
+      },
+    };
+    setProfiles((list) => [...list, profile]);
+    setActiveProfileId(profile.id);
+    setConfigOpen(true);
+    setNotice(`已新增「${profile.name}」`);
+  }
+
+  function deleteProfile(id: string) {
+    if (profiles.length <= 1) {
+      setNotice("至少保留一个模型版本");
+      return;
+    }
+    const next = profiles.filter((profile) => profile.id !== id);
+    setProfiles(next);
+    if (activeProfileId === id) setActiveProfileId(next[0].id);
+    setNotice("已删除模型版本");
+  }
+
   useEffect(() => {
     const loaded = loadState();
     if (loaded) {
-      setSettings(loaded.settings);
-      setSaved(loaded.savedConfigs);
+      setProfiles(loaded.profiles);
+      setActiveProfileId(loaded.activeProfileId);
       setDraft(loaded.draft);
       dispatchRows({ type: "set", rows: loaded.rows });
       setSelectedId(loaded.selectedId);
       setFileName(loaded.fileName);
       setConcurrency(loaded.concurrency);
       setStopOnError(loaded.stopOnError);
-      setConfigOpen(!loaded.settings.model.trim());
+      const active = loaded.profiles.find((profile) => profile.id === loaded.activeProfileId) ?? loaded.profiles[0];
+      setConfigOpen(!active?.settings.model.trim());
     } else {
       setConfigOpen(true);
     }
@@ -85,9 +132,9 @@ export default function Playground() {
   useEffect(() => {
     if (!hydrated) return;
     const snapshot: PersistedState = {
-      version: 2,
-      settings,
-      savedConfigs: saved,
+      version: 3,
+      profiles,
+      activeProfileId: activeProfile?.id ?? activeProfileId,
       draft,
       rows,
       selectedId,
@@ -102,7 +149,7 @@ export default function Playground() {
       );
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [hydrated, settings, saved, draft, rows, selectedId, fileName, concurrency, stopOnError]);
+  }, [hydrated, profiles, activeProfileId, activeProfile, draft, rows, selectedId, fileName, concurrency, stopOnError]);
 
   useEffect(() => {
     if (!notice) return;
@@ -326,28 +373,6 @@ export default function Playground() {
     setNotice("已导出 CSV");
   }
 
-  function saveNamed(name: string) {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setNotice("请填写配置名称");
-      return;
-    }
-    setSaved((list) => {
-      const existing = list.find((item) => item.name === trimmed);
-      const snapshot = structuredClone(settings);
-      if (existing) return list.map((item) => (item.name === trimmed ? { ...item, settings: snapshot } : item));
-      return [...list, { id: uid(), name: trimmed, settings: snapshot }];
-    });
-    setNotice(`已保存配置「${trimmed}」`);
-  }
-
-  function loadNamed(id: string) {
-    const found = saved.find((item) => item.id === id);
-    if (!found) return;
-    setSettings(structuredClone(found.settings));
-    setNotice(`已载入「${found.name}」`);
-  }
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
@@ -548,6 +573,23 @@ export default function Playground() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-sm text-[#6d665c]">
+                模型版本
+                <select
+                  aria-label="模型版本"
+                  data-testid="model-version"
+                  className="h-10 max-w-56 rounded-md border border-[#e4d9c8] bg-white px-2 text-sm text-[#1c1915]"
+                  value={activeProfile?.id ?? ""}
+                  disabled={Boolean(running)}
+                  onChange={(event) => selectProfile(event.target.value)}
+                >
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name.trim() || "未命名"}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button type="button" className={btnPrimary} data-testid="run" disabled={Boolean(running)} onClick={() => void runCurrent()}>
                 {running?.mode === "single" && <span className="prompt-spinner" aria-hidden />}
                 {running?.mode === "single" ? "生成中" : "模型调用"}
@@ -630,18 +672,17 @@ export default function Playground() {
       {configOpen && (
         <ConfigDrawer
           open
+          profiles={profiles}
+          activeId={activeProfile?.id ?? ""}
           settings={settings}
-          saved={saved}
           systemPrompt={system}
           userPrompt={user}
           onClose={() => setConfigOpen(false)}
-          onChange={setSettings}
-          onSave={saveNamed}
-          onLoad={loadNamed}
-          onDelete={(id) => {
-            setSaved((list) => list.filter((item) => item.id !== id));
-            setNotice("已删除配置");
-          }}
+          onSelect={selectProfile}
+          onRename={renameProfile}
+          onAdd={addProfile}
+          onDelete={deleteProfile}
+          onChange={updateSettings}
         />
       )}
 

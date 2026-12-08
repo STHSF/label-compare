@@ -1,11 +1,20 @@
-import { defaultSettings, emptyDraft, type Draft, type Row, type SavedConfig, type Settings } from "./types";
+import { uid } from "./id";
+import {
+  defaultProfiles,
+  defaultSettings,
+  emptyDraft,
+  type Draft,
+  type ModelProfile,
+  type Row,
+  type Settings,
+} from "./types";
 
 const KEY = "prompt-call.v2";
 
 export type PersistedState = {
-  version: 2;
-  settings: Settings;
-  savedConfigs: SavedConfig[];
+  version: 3;
+  profiles: ModelProfile[];
+  activeProfileId: string;
   draft: Draft;
   rows: Row[];
   selectedId: string | null;
@@ -79,36 +88,68 @@ function normalizeRow(value: unknown): Row | null {
   };
 }
 
+function readProfiles(value: unknown): ModelProfile[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(isRecord)
+    .map((item, index) => ({
+      id: typeof item.id === "string" && item.id ? item.id : `profile-${index}`,
+      name: typeof item.name === "string" ? item.name : "未命名",
+      settings: normalizeSettings(item.settings),
+    }));
+}
+
+function sameSettings(left: Settings, right: Settings): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function profilesFromLegacy(settings: Settings, saved: ModelProfile[]): { profiles: ModelProfile[]; activeProfileId: string } {
+  const match = saved.find((profile) => sameSettings(profile.settings, settings));
+  if (match) return { profiles: saved.length ? saved : defaultProfiles(), activeProfileId: match.id };
+  const baseName = settings.model.trim() || "当前配置";
+  const taken = new Set(saved.map((profile) => profile.name.trim()));
+  let name = baseName;
+  let index = 2;
+  while (taken.has(name)) {
+    name = `${baseName} ${index}`;
+    index += 1;
+  }
+  const current: ModelProfile = { id: uid(), name, settings };
+  return { profiles: [current, ...saved], activeProfileId: current.id };
+}
+
+export function normalizePersisted(data: unknown): PersistedState | null {
+  if (!isRecord(data) || (data.version !== 2 && data.version !== 3)) return null;
+  const rows = Array.isArray(data.rows) ? data.rows.map(normalizeRow).filter((row): row is Row => Boolean(row)) : [];
+  const concurrency = data.concurrency === 2 || data.concurrency === 3 ? data.concurrency : 1;
+  const migrated =
+    data.version === 3
+      ? {
+          profiles: readProfiles(data.profiles),
+          activeProfileId: typeof data.activeProfileId === "string" ? data.activeProfileId : null,
+        }
+      : profilesFromLegacy(normalizeSettings(data.settings), readProfiles(data.savedConfigs));
+  const profiles = migrated.profiles.length ? migrated.profiles : defaultProfiles();
+  const active = profiles.find((profile) => profile.id === migrated.activeProfileId) ?? profiles[0];
+  return {
+    version: 3,
+    profiles,
+    activeProfileId: active.id,
+    draft: normalizeDraft(data.draft),
+    rows,
+    selectedId: typeof data.selectedId === "string" ? data.selectedId : rows[0]?.id ?? null,
+    fileName: typeof data.fileName === "string" ? data.fileName : null,
+    concurrency,
+    stopOnError: data.stopOnError !== false,
+  };
+}
+
 export function loadState(): PersistedState | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw) as unknown;
-    if (!isRecord(data) || data.version !== 2) return null;
-    const rows = Array.isArray(data.rows) ? data.rows.map(normalizeRow).filter((row): row is Row => Boolean(row)) : [];
-    const concurrency = data.concurrency === 2 || data.concurrency === 3 ? data.concurrency : 1;
-    const savedConfigs = Array.isArray(data.savedConfigs)
-      ? data.savedConfigs
-          .filter(isRecord)
-          .map((item) => ({
-            id: typeof item.id === "string" ? item.id : "",
-            name: typeof item.name === "string" ? item.name : "",
-            settings: normalizeSettings(item.settings),
-          }))
-          .filter((item) => item.id && item.name)
-      : [];
-    return {
-      version: 2,
-      settings: normalizeSettings(data.settings),
-      savedConfigs,
-      draft: normalizeDraft(data.draft),
-      rows,
-      selectedId: typeof data.selectedId === "string" ? data.selectedId : rows[0]?.id ?? null,
-      fileName: typeof data.fileName === "string" ? data.fileName : null,
-      concurrency,
-      stopOnError: data.stopOnError !== false,
-    };
+    return normalizePersisted(JSON.parse(raw) as unknown);
   } catch {
     return null;
   }
