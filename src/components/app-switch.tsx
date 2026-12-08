@@ -6,7 +6,7 @@ export function AppSwitch({ current }: { current: "review" | "prompt" }) {
   return (
     <nav aria-label="页面" className="flex items-center gap-1">
       <SwitchLink href="/" label="机评对照" active={current === "review"} />
-      <SwitchLink href="/prompt/" label="提示词调用" active={current === "prompt"} />
+      <SwitchLink href="/prompt/" label="提示词测试" active={current === "prompt"} />
     </nav>
   );
 }

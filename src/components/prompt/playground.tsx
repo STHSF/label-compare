@@ -514,7 +514,7 @@ export default function Playground() {
     return (
       <div className="flex h-screen flex-col bg-[#f3efe6] text-[#1c1915]">
         <header className="flex shrink-0 items-center gap-3 border-b border-[#e4d9c8] bg-[#fbf7f0] px-4 py-2.5">
-          <h1 className="text-base font-medium leading-5">提示词调用</h1>
+          <h1 className="text-base font-medium leading-5">提示词测试</h1>
           <AppSwitch current="prompt" />
         </header>
         <div className="grid flex-1 place-items-center text-sm text-[#6d665c]">正在打开本地会话…</div>
@@ -548,7 +548,7 @@ export default function Playground() {
       <header className="flex shrink-0 items-center gap-3 border-b border-[#e4d9c8] bg-[#fbf7f0] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="min-w-0">
-            <h1 className="text-base font-medium leading-5">提示词调用</h1>
+            <h1 className="text-base font-medium leading-5">提示词测试</h1>
             <p className="truncate text-xs text-[#6d665c]">规划与总结分开，每条用户提示词自带思考过程和 output</p>
           </div>
           <AppSwitch current="prompt" />
@@ -563,7 +563,7 @@ export default function Playground() {
           <button
             type="button"
             className={btnSecondary}
-            onClick={() => downloadText("提示词调用-模板.jsonl", templateJsonl(), "application/x-ndjson;charset=utf-8")}
+            onClick={() => downloadText("提示词测试-模板.jsonl", templateJsonl(), "application/x-ndjson;charset=utf-8")}
           >
             下载模板
           </button>
