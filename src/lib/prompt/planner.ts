@@ -34,6 +34,8 @@ export type PlannerCard = {
   imported: boolean;
   fields: Record<string, unknown>;
   sysPrompt: string;
+  /** Imported system prompt. Edits stay on sysPrompt and do not change this. */
+  originalSysPrompt: string;
   systemField: string;
   turns: PromptTurn[];
   authStripped: boolean;
@@ -128,6 +130,7 @@ export function blankCard(section: SectionKind): PlannerCard {
     imported: false,
     fields: {},
     sysPrompt: "",
+    originalSysPrompt: "",
     systemField: "system_program",
     turns: [blankTurn()],
     authStripped: false,
@@ -415,6 +418,7 @@ function cardFromStage(
     imported: true,
     fields: { ...extras, ...stageExtras(stage) },
     sysPrompt: system?.text ?? "",
+    originalSysPrompt: system?.text ?? "",
     systemField: system?.key ?? "system_program",
     turns: turns.length ? turns : [blankTurn("", profileId, "turn1")],
     authStripped,
@@ -442,6 +446,7 @@ function cardFromSummary(
     imported: true,
     fields: { ...extras, ...stageExtras(stage) },
     sysPrompt: system?.text ?? "",
+    originalSysPrompt: system?.text ?? "",
     systemField: system?.key ?? "system_program",
     turns: turns.length ? turns : [blankTurn("", profileId, "user")],
     authStripped,
@@ -463,6 +468,7 @@ function fallbackCard(record: Record<string, unknown>, lineId: string, profileId
     imported: true,
     fields,
     sysPrompt: system?.text ?? "",
+    originalSysPrompt: system?.text ?? "",
     systemField: system?.key ?? "system_program",
     turns: [blankTurn(user?.text ?? "", profileId, "turn1")],
     authStripped,
@@ -583,6 +589,7 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
     imported: record.imported === true,
     fields: record.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? (record.fields as Record<string, unknown>) : {},
     sysPrompt: typeof record.sysPrompt === "string" ? record.sysPrompt : "",
+    originalSysPrompt: typeof record.originalSysPrompt === "string" ? record.originalSysPrompt : typeof record.sysPrompt === "string" ? record.sysPrompt : "",
     systemField: typeof record.systemField === "string" ? record.systemField : "system_program",
     turns: turns.length
       ? turns.map((turn, index) => ({

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { diffPieces } from "../src/lib/prompt/diff";
 import { classifyRecord, endpointCandidates, formatTaskTitle, groupImportedRecords, normalizeWorkspace, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
 import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings } from "../src/lib/prompt/types";
@@ -252,6 +253,17 @@ test("keeps each import as its own task and folds older cards into one task", ()
   assert.deepEqual(workspace.tasks.map((task) => task.title), ["任务 1", "任务 2"]);
   const groups = groupImportedRecords(workspace.plan, workspace.summary);
   assert.deepEqual(groups.map((group) => group.taskId), ["t1", "t2"]);
+});
+
+test("highlights added, removed, and changed system prompt text", () => {
+  const pieces = diffPieces("你是规划助手，回答要简短。", "你是总结助手，回答要详细。");
+  const left = pieces.filter((piece) => piece.type !== "add").map((piece) => `${piece.type}:${piece.text}`).join("|");
+  const right = pieces.filter((piece) => piece.type !== "del").map((piece) => `${piece.type}:${piece.text}`).join("|");
+  assert.match(left, /del:规划/);
+  assert.match(left, /del:简短/);
+  assert.match(right, /add:总结/);
+  assert.match(right, /add:详细/);
+  assert.equal(diffPieces("同一句", "同一句").map((piece) => piece.type).join(), "same");
 });
 
 test("names a new task with the Shanghai time", () => {

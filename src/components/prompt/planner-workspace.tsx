@@ -18,6 +18,7 @@ import {
   type PromptTurn,
   type SectionKind,
 } from "@/lib/prompt/planner";
+import { diffPieces, type DiffPiece } from "@/lib/prompt/diff";
 import { NO_THINKING_NOTE, type ModelProfile } from "@/lib/prompt/types";
 
 export function PlannerWorkspace({
@@ -241,6 +242,7 @@ export function PlannerWorkspace({
               <div className="sticky top-0 z-10 -mx-3 bg-[#fbf7f0] px-3 py-2 shadow-[0_8px_8px_-8px_rgba(28,25,21,0.35)]">
                 <SystemPromptField
                   field={card.systemField}
+                  original={card.originalSysPrompt}
                   value={card.sysPrompt}
                   disabled={runningTurnId !== null}
                   expandAll={expandAll}
@@ -606,21 +608,26 @@ function ResultColumn({
 
 function SystemPromptField({
   field,
+  original,
   value,
   disabled,
   expandAll,
   onChange,
 }: {
   field: string;
+  original: string;
   value: string;
   disabled: boolean;
   expandAll: number;
   onChange: (value: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const backdropRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (expandAll) setExpanded(true);
   }, [expandAll]);
+  const pieces = diffPieces(original, value);
+  const height = expanded ? "h-80 min-h-80" : "h-40 min-h-40";
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -630,14 +637,55 @@ function SystemPromptField({
         </div>
         <ContentSizeButton expanded={expanded} onClick={() => setExpanded((current) => !current)} />
       </div>
-      <textarea
-        className={`${textareaClass} overflow-y-auto ${expanded ? "h-80 min-h-80" : "h-40 min-h-40"}`}
-        value={value}
-        disabled={disabled}
-        placeholder="system_program 或 system_prompt"
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="grid min-w-0 grid-cols-2 gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs text-[#6d665c]">原始 · 不可修改</span>
+          <div className={`${promptSurface} ${height} overflow-auto border border-[#e4d9c8] bg-[#f7f3ec]`}>
+            {original ? <DiffView pieces={pieces} side="original" /> : <span className="text-[#6d665c]/70">导入的 JSONL 里没有系统提示词。</span>}
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs text-[#6d665c]">修改后 · 调用使用这份</span>
+          <div className={`relative ${height}`}>
+            <div ref={backdropRef} aria-hidden className={`${promptSurface} pointer-events-none absolute inset-0 overflow-hidden border border-transparent`}>
+              {value ? <DiffView pieces={pieces} side="edited" /> : null}
+            </div>
+            <textarea
+              className={`${promptSurface} absolute inset-0 resize-none overflow-auto border border-[#e4d9c8] bg-transparent outline-none placeholder:text-[#6d665c]/70 focus:border-[#1e3a5f] ${value ? "text-transparent caret-[#1c1915]" : "text-[#1c1915]"}`}
+              value={value}
+              disabled={disabled}
+              placeholder="system_program 或 system_prompt"
+              onChange={(event) => onChange(event.target.value)}
+              onScroll={(event) => {
+                const backdrop = backdropRef.current;
+                if (!backdrop) return;
+                backdrop.scrollTop = event.currentTarget.scrollTop;
+                backdrop.scrollLeft = event.currentTarget.scrollLeft;
+              }}
+            />
+          </div>
+        </div>
+      </div>
     </div>
+  );
+}
+
+const promptSurface = "w-full whitespace-pre-wrap break-words px-3 py-2 text-sm leading-6";
+
+function DiffView({ pieces, side }: { pieces: DiffPiece[]; side: "original" | "edited" }) {
+  return (
+    <>
+      {pieces.map((piece, index) => {
+        if (piece.type === "add" && side === "original") return null;
+        if (piece.type === "del" && side === "edited") return null;
+        const mark = piece.type === "del" ? "rounded-sm bg-[#f4c7c3] text-[#7a1f16] line-through" : piece.type === "add" ? "rounded-sm bg-[#cfe8d4] text-[#1d5c32]" : "";
+        return (
+          <span key={index} className={mark}>
+            {piece.text}
+          </span>
+        );
+      })}
+    </>
   );
 }
 
