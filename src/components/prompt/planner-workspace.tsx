@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { btnPrimary, btnSecondary, textareaClass } from "@/components/prompt/ui";
 import {
@@ -622,12 +622,21 @@ function SystemPromptField({
   onChange: (value: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const backdropRef = useRef<HTMLDivElement>(null);
+  const [leftHeight, setLeftHeight] = useState(160);
+  const [rightHeight, setRightHeight] = useState(160);
   useEffect(() => {
-    if (expandAll) setExpanded(true);
+    if (!expandAll) return;
+    setExpanded(true);
+    setLeftHeight(320);
+    setRightHeight(320);
   }, [expandAll]);
   const pieces = diffPieces(original, value);
-  const height = expanded ? "h-80 min-h-80" : "h-40 min-h-40";
+  const toggleHeight = () => {
+    const next = expanded ? 160 : 320;
+    setExpanded((current) => !current);
+    setLeftHeight(next);
+    setRightHeight(next);
+  };
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
@@ -635,58 +644,156 @@ function SystemPromptField({
           系统提示词
           <span className="ml-2 text-xs font-normal text-[#6d665c]">{field}</span>
         </div>
-        <ContentSizeButton expanded={expanded} onClick={() => setExpanded((current) => !current)} />
+        <ContentSizeButton expanded={expanded} onClick={toggleHeight} />
       </div>
       <div className="grid min-w-0 grid-cols-2 gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-[#6d665c]">原始 · 不可修改</span>
-          <div className={`${promptSurface} ${height} overflow-auto border border-[#e4d9c8] bg-[#f7f3ec]`}>
-            {original ? <DiffView pieces={pieces} side="original" /> : <span className="text-[#6d665c]/70">导入的 JSONL 里没有系统提示词。</span>}
-          </div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-[#6d665c]">修改后 · 调用使用这份</span>
-          <div className={`relative ${height}`}>
-            <div ref={backdropRef} aria-hidden className={`${promptSurface} pointer-events-none absolute inset-0 overflow-hidden border border-transparent`}>
-              {value ? <DiffView pieces={pieces} side="edited" /> : null}
-            </div>
-            <textarea
-              className={`${promptSurface} absolute inset-0 resize-none overflow-auto border border-[#e4d9c8] bg-transparent outline-none placeholder:text-[#6d665c]/70 focus:border-[#1e3a5f] ${value ? "text-transparent caret-[#1c1915]" : "text-[#1c1915]"}`}
-              value={value}
-              disabled={disabled}
-              placeholder="system_program 或 system_prompt"
-              onChange={(event) => onChange(event.target.value)}
-              onScroll={(event) => {
-                const backdrop = backdropRef.current;
-                if (!backdrop) return;
-                backdrop.scrollTop = event.currentTarget.scrollTop;
-                backdrop.scrollLeft = event.currentTarget.scrollLeft;
-              }}
-            />
-          </div>
-        </div>
+        <PromptPane
+          label="原始 · 不可修改"
+          pieces={pieces}
+          side="original"
+          height={leftHeight}
+          onHeight={setLeftHeight}
+          empty={original ? undefined : "导入的 JSONL 里没有系统提示词。"}
+        />
+        <PromptPane
+          label="修改后 · 调用使用这份"
+          pieces={pieces}
+          side="edited"
+          height={rightHeight}
+          onHeight={setRightHeight}
+          value={value}
+          disabled={disabled}
+          placeholder="system_program 或 system_prompt"
+          onChange={onChange}
+        />
       </div>
     </div>
   );
 }
 
-const promptSurface = "w-full whitespace-pre-wrap break-words px-3 py-2 text-sm leading-6";
-
-function DiffView({ pieces, side }: { pieces: DiffPiece[]; side: "original" | "edited" }) {
+function PromptPane({
+  label,
+  pieces,
+  side,
+  height,
+  onHeight,
+  empty,
+  value,
+  disabled,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  pieces: DiffPiece[];
+  side: "original" | "edited";
+  height: number;
+  onHeight: (height: number) => void;
+  empty?: string;
+  value?: string;
+  disabled?: boolean;
+  placeholder?: string;
+  onChange?: (value: string) => void;
+}) {
+  const lines = pieceLines(pieces, side);
+  const lineRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [lineHeights, setLineHeights] = useState<number[]>([]);
+  const drag = useRef<{ y: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const next = lineRefs.current.map((node) => node?.offsetHeight ?? 24);
+    setLineHeights((current) => (current.length === next.length && current.every((item, index) => item === next[index]) ? current : next));
+  }, [pieces, side, value, height]);
+  useEffect(() => {
+    const move = (event: PointerEvent) => {
+      if (!drag.current) return;
+      onHeight(Math.min(640, Math.max(96, drag.current.height + event.clientY - drag.current.y)));
+    };
+    const up = () => {
+      drag.current = null;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [onHeight]);
+  const gutterWidth = `${Math.max(2, String(lines.length).length) + 1}ch`;
   return (
-    <>
-      {pieces.map((piece, index) => {
-        if (piece.type === "add" && side === "original") return null;
-        if (piece.type === "del" && side === "edited") return null;
-        const mark = piece.type === "del" ? "rounded-sm bg-[#f4c7c3] text-[#7a1f16] line-through" : piece.type === "add" ? "rounded-sm bg-[#cfe8d4] text-[#1d5c32]" : "";
-        return (
-          <span key={index} className={mark}>
-            {piece.text}
-          </span>
-        );
-      })}
-    </>
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs text-[#6d665c]">{label}</span>
+      <div className="overflow-hidden rounded-md border border-[#e4d9c8] bg-white">
+        <div ref={scrollerRef} className="overflow-auto bg-white" style={{ height }}>
+          <div className="flex min-h-full">
+            <div aria-hidden className="shrink-0 select-none border-r border-[#e4d9c8] bg-white pt-2 text-right text-xs leading-6 text-[#8a8175]" style={{ width: gutterWidth }}>
+              {lines.map((_, index) => (
+                <div key={index} className="px-1" style={{ height: lineHeights[index] || 24 }}>
+                  {index + 1}
+                </div>
+              ))}
+            </div>
+            <div className="relative min-w-0 flex-1">
+              <div className="px-3 py-2 text-sm leading-6">
+                {lines.map((line, index) => (
+                  <div
+                    key={index}
+                    ref={(node) => {
+                      lineRefs.current[index] = node;
+                    }}
+                    className="min-h-6 whitespace-pre-wrap break-words"
+                  >
+                    {line.length ? line.map((piece, pieceIndex) => <DiffSpan key={pieceIndex} piece={piece} />) : index === 0 && lines.length === 1 && empty ? <span className="text-[#6d665c]/70">{empty}</span> : "\u00a0"}
+                  </div>
+                ))}
+              </div>
+              {onChange ? (
+                <textarea
+                  className={`absolute inset-0 resize-none overflow-hidden whitespace-pre-wrap break-words bg-transparent px-3 py-2 text-sm leading-6 outline-none ${value ? "text-transparent caret-[#1c1915]" : "text-[#1c1915] placeholder:text-[#6d665c]/70"}`}
+                  value={value}
+                  disabled={disabled}
+                  placeholder={placeholder}
+                  onChange={(event) => onChange(event.target.value)}
+                  onWheel={(event) => {
+                    const scroller = scrollerRef.current;
+                    if (!scroller) return;
+                    scroller.scrollTop += event.deltaY;
+                  }}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="调整高度"
+          className="h-2 cursor-ns-resize border-t border-[#e4d9c8] bg-[#f7f3ec]"
+          onPointerDown={(event) => {
+            drag.current = { y: event.clientY, height };
+            event.preventDefault();
+          }}
+        />
+      </div>
+    </div>
   );
+}
+
+function pieceLines(pieces: DiffPiece[], side: "original" | "edited"): DiffPiece[][] {
+  const visible = pieces.filter((piece) => (side === "original" ? piece.type !== "add" : piece.type !== "del"));
+  const lines: DiffPiece[][] = [[]];
+  for (const piece of visible) {
+    const parts = piece.text.split("\n");
+    parts.forEach((part, index) => {
+      if (index > 0) lines.push([]);
+      if (part) lines[lines.length - 1].push({ type: piece.type, text: part });
+    });
+  }
+  return lines.length ? lines : [[]];
+}
+
+function DiffSpan({ piece }: { piece: DiffPiece }) {
+  const mark = piece.type === "del" ? "rounded-sm bg-[#f4c7c3] text-[#7a1f16] line-through" : piece.type === "add" ? "rounded-sm bg-[#cfe8d4] text-[#1d5c32]" : "";
+  return <span className={mark}>{piece.text}</span>;
 }
 
 function ContentSizeButton({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
