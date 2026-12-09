@@ -622,20 +622,17 @@ function SystemPromptField({
   onChange: (value: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [leftHeight, setLeftHeight] = useState(160);
-  const [rightHeight, setRightHeight] = useState(160);
+  const [height, setHeight] = useState(160);
   useEffect(() => {
     if (!expandAll) return;
     setExpanded(true);
-    setLeftHeight(320);
-    setRightHeight(320);
+    setHeight(320);
   }, [expandAll]);
   const pieces = diffPieces(original, value);
   const toggleHeight = () => {
     const next = expanded ? 160 : 320;
     setExpanded((current) => !current);
-    setLeftHeight(next);
-    setRightHeight(next);
+    setHeight(next);
   };
   return (
     <div className="flex flex-col gap-1.5">
@@ -651,16 +648,16 @@ function SystemPromptField({
           label="原始 · 不可修改"
           pieces={pieces}
           side="original"
-          height={leftHeight}
-          onHeight={setLeftHeight}
+          height={height}
+          onHeight={setHeight}
           empty={original ? undefined : "导入的 JSONL 里没有系统提示词。"}
         />
         <PromptPane
           label="修改后 · 调用使用这份"
           pieces={pieces}
           side="edited"
-          height={rightHeight}
-          onHeight={setRightHeight}
+          height={height}
+          onHeight={setHeight}
           value={value}
           disabled={disabled}
           placeholder="system_program 或 system_prompt"
