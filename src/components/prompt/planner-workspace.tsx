@@ -85,9 +85,6 @@ export function PlannerWorkspace({
   const shown = selectedCard ? [selectedCard] : records.length ? [] : [placeholders[section]];
   const [expandAll, setExpandAll] = useState(0);
   const [extrasOpen, setExtrasOpen] = useState(false);
-  useEffect(() => {
-    if (expandAll) setExtrasOpen(true);
-  }, [expandAll]);
 
   function updateCard(cardId: string, patch: (card: PlannerCard) => PlannerCard) {
     const source = section === "plan" ? plan : summary;
