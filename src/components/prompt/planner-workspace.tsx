@@ -440,12 +440,12 @@ function TurnBlock({
       </div>
       {open && (
         <>
-      <textarea
-        className={`${textareaClass} overflow-y-auto bg-white ${promptExpanded ? "h-64 min-h-64" : "h-28 min-h-28"}`}
+      <UserPromptField
+        original={turn.originalPrompt}
         value={turn.prompt}
         disabled={busy}
-        placeholder="发给模型的 user 消息。可以改模板，并填上用户问题。"
-        onChange={(event) => onChange({ prompt: event.target.value, error: "", status: turn.status === "error" ? "idle" : turn.status })}
+        expanded={promptExpanded}
+        onChange={(next) => onChange({ prompt: next, error: "", status: turn.status === "error" ? "idle" : turn.status })}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <label className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-[#6d665c]">
@@ -599,6 +599,49 @@ function ResultColumn({
           onChange={(event) => onOutput?.(event.target.value)}
         />
       </div>
+    </div>
+  );
+}
+
+function UserPromptField({
+  original,
+  value,
+  disabled,
+  expanded,
+  onChange,
+}: {
+  original: string;
+  value: string;
+  disabled: boolean;
+  expanded: boolean;
+  onChange: (value: string) => void;
+}) {
+  const [height, setHeight] = useState(112);
+  useEffect(() => {
+    setHeight(expanded ? 256 : 112);
+  }, [expanded]);
+  const pieces = diffPieces(original, value);
+  return (
+    <div className="grid min-w-0 grid-cols-2 gap-3">
+      <PromptPane
+        label="原始 · 不可修改"
+        pieces={pieces}
+        side="original"
+        height={height}
+        onHeight={setHeight}
+        empty={original ? undefined : "导入的 JSONL 里没有用户提示词。"}
+      />
+      <PromptPane
+        label="修改后 · 调用使用这份"
+        pieces={pieces}
+        side="edited"
+        height={height}
+        onHeight={setHeight}
+        value={value}
+        disabled={disabled}
+        placeholder="发给模型的 user 消息。可以改模板，并填上用户问题。"
+        onChange={onChange}
+      />
     </div>
   );
 }

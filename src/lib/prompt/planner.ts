@@ -7,6 +7,8 @@ export type PromptTurn = {
   id: string;
   key: string;
   prompt: string;
+  /** Imported user prompt. Edits stay on prompt and do not change this. */
+  originalPrompt: string;
   originalThinking: string;
   originalOutput: string;
   thinking: string;
@@ -91,6 +93,7 @@ export function blankTurn(prompt = "", profileId: string | null = null, key = "t
     id: uid(),
     key,
     prompt,
+    originalPrompt: prompt,
     originalThinking: "",
     originalOutput: "",
     thinking: "",
@@ -596,6 +599,7 @@ function normalizeCard(value: unknown, section: SectionKind): PlannerCard | null
           ...blankTurn(turn.prompt, turn.profileId, typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}`),
           ...turn,
           key: typeof turn.key === "string" && turn.key ? turn.key : `turn${index + 1}`,
+          originalPrompt: typeof turn.originalPrompt === "string" ? turn.originalPrompt : turn.prompt,
           originalThinking: typeof turn.originalThinking === "string" ? turn.originalThinking : "",
           originalOutput: typeof turn.originalOutput === "string" ? turn.originalOutput : "",
         }))
