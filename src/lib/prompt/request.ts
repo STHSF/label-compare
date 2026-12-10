@@ -87,6 +87,44 @@ export function stageMessages(systemPrompt: string, userPrompt: string): Array<{
   ];
 }
 
+export const SAMPLE_SYSTEM_PROMPT = "<修改后的系统提示词>";
+export const SAMPLE_USER_PROMPT = "<修改后的用户提示词>";
+
+export type MessagesSampleInput = {
+  planSystem: string;
+  planTurns: { key: string; prompt: string }[];
+  summarySystem: string;
+  summaryPrompt: string;
+};
+
+export type MessagesSampleBlock = {
+  label: string;
+  messages: Array<{ role: "system" | "user"; content: string }>;
+};
+
+function sampleText(text: string, placeholder: string): string {
+  return text.length ? text : placeholder;
+}
+
+/** Read-only preview. Empty prompts stay as placeholders and are not what a call sends. */
+export function messagesSampleBlocks(input: MessagesSampleInput): MessagesSampleBlock[] {
+  const turns = input.planTurns.length ? input.planTurns : [{ key: "turn1", prompt: "" }];
+  const plan = turns.map((turn) => ({
+    label: `规划 · ${turn.key}`,
+    messages: stageMessages(sampleText(input.planSystem, SAMPLE_SYSTEM_PROMPT), sampleText(turn.prompt, SAMPLE_USER_PROMPT)),
+  }));
+  return [
+    ...plan,
+    {
+      label: "总结",
+      messages: stageMessages(
+        sampleText(input.summarySystem, SAMPLE_SYSTEM_PROMPT),
+        sampleText(input.summaryPrompt, SAMPLE_USER_PROMPT),
+      ),
+    },
+  ];
+}
+
 export function buildChatBody(
   settings: Settings,
   system: string,

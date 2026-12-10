@@ -35,6 +35,7 @@ export function PlannerWorkspace({
   onChange,
   onRun,
   onCancel,
+  onPromptSample,
 }: {
   section: SectionKind;
   plan: PlannerCard[];
@@ -49,6 +50,12 @@ export function PlannerWorkspace({
   onChange: (section: SectionKind, cards: PlannerCard[]) => void;
   onRun: (section: SectionKind, cardId: string, turnId: string) => void;
   onCancel: () => void;
+  onPromptSample: (sample: {
+    planSystem: string;
+    planTurns: { key: string; prompt: string }[];
+    summarySystem: string;
+    summaryPrompt: string;
+  }) => void;
 }) {
   const records = useMemo(() => groupImportedRecords(plan, summary), [plan, summary]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -82,6 +89,16 @@ export function PlannerWorkspace({
     .filter((bucket) => bucket.rows.length > 0);
   const selectedCard = selected ? (section === "plan" ? selected.plan : selected.summary) : null;
   const [placeholders, setPlaceholders] = useState(() => ({ plan: blankCard("plan"), summary: blankCard("summary") }));
+  const planCard = selected?.plan ?? (records.length ? null : placeholders.plan);
+  const summaryCard = selected?.summary ?? (records.length ? null : placeholders.summary);
+  useEffect(() => {
+    onPromptSample({
+      planSystem: planCard?.sysPrompt ?? "",
+      planTurns: (planCard?.turns ?? []).map((turn) => ({ key: turn.key, prompt: turn.prompt })),
+      summarySystem: summaryCard?.sysPrompt ?? "",
+      summaryPrompt: summaryCard?.turns[0]?.prompt ?? "",
+    });
+  }, [onPromptSample, planCard, summaryCard]);
   const shown = selectedCard ? [selectedCard] : records.length ? [] : [placeholders[section]];
   const [expandAll, setExpandAll] = useState(0);
   const [extrasOpen, setExtrasOpen] = useState(false);

@@ -6,7 +6,7 @@ import ConfigDrawer from "@/components/prompt/config-drawer";
 import { PlannerWorkspace } from "@/components/prompt/planner-workspace";
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import { uid } from "@/lib/prompt/id";
-import { buildChatBody, executeChat, headersFromSettings, isAbortError, modelName, resolveEndpoint } from "@/lib/prompt/request";
+import { buildChatBody, executeChat, headersFromSettings, isAbortError, modelName, resolveEndpoint, type MessagesSampleInput } from "@/lib/prompt/request";
 import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage";
 import { formatTaskTitle, parsePlannerJsonl, templateJsonl, type ImportTask, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
@@ -52,6 +52,15 @@ export default function Playground() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dragOver, setDragOver] = useState(false);
   const [section, setSection] = useState<SectionKind>("plan");
+  const [promptSample, setPromptSample] = useState<MessagesSampleInput>({
+    planSystem: "",
+    planTurns: [],
+    summarySystem: "",
+    summaryPrompt: "",
+  });
+  const onPromptSample = useCallback((sample: MessagesSampleInput) => {
+    setPromptSample((current) => (JSON.stringify(current) === JSON.stringify(sample) ? current : sample));
+  }, []);
   const [planCards, setPlanCards] = useState<PlannerCard[]>([]);
   const [summaryCards, setSummaryCards] = useState<PlannerCard[]>([]);
   const [tasks, setTasks] = useState<ImportTask[]>([]);
@@ -603,6 +612,7 @@ export default function Playground() {
             onChange={(kind, cards) => (kind === "plan" ? setPlanCards(cards) : setSummaryCards(cards))}
             onRun={(kind, cardId, turnId) => void runTurn(kind, cardId, turnId)}
             onCancel={cancel}
+            onPromptSample={onPromptSample}
           />
         </main>
 
@@ -618,6 +628,7 @@ export default function Playground() {
           profiles={profiles}
           activeId={activeProfile?.id ?? ""}
           settings={settings}
+          sample={promptSample}
           onClose={() => setConfigOpen(false)}
           onSelect={selectProfile}
           onRename={renameProfile}

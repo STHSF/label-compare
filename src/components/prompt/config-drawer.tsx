@@ -6,8 +6,10 @@ import {
   executeChat,
   headersFromSettings,
   isAbortError,
+  messagesSampleBlocks,
   parseModelConfig,
   resolveEndpoint,
+  type MessagesSampleInput,
 } from "@/lib/prompt/request";
 import type { ModelProfile, Settings } from "@/lib/prompt/types";
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
@@ -31,6 +33,7 @@ export default function ConfigDrawer({
   profiles,
   activeId,
   settings,
+  sample,
   onClose,
   onSelect,
   onRename,
@@ -42,6 +45,7 @@ export default function ConfigDrawer({
   profiles: ModelProfile[];
   activeId: string;
   settings: Settings;
+  sample: MessagesSampleInput;
   onClose: () => void;
   onSelect: (id: string) => void;
   onRename: (id: string, name: string) => void;
@@ -232,6 +236,23 @@ export default function ConfigDrawer({
                 {configError}
               </p>
             )}
+            <div className="space-y-2 pt-1">
+              <h4 className="text-xs font-medium text-[#1c1915]">messages 样例</h4>
+              <p className="text-xs leading-5 text-[#6d665c]">
+                只读，由页面右侧修改后的提示词生成，不会写入上面的 JSON。规划每次是该阶段的系统提示词加当前这一轮的用户提示词；总结是总结自己的系统提示词和用户提示词。
+              </p>
+              {messagesSampleBlocks(sample).map((block, index) => (
+                <div key={`${block.label}-${index}`} className="space-y-1">
+                  <p className="text-xs text-[#6d665c]">{block.label}</p>
+                  <pre
+                    aria-label={`messages 样例 ${block.label}`}
+                    className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#e4d9c8] bg-white px-3 py-2 font-mono text-[13px] leading-5 text-[#1c1915]"
+                  >
+                    {JSON.stringify(block.messages, null, 2)}
+                  </pre>
+                </div>
+              ))}
+            </div>
           </section>
         </div>
         <div className="shrink-0 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-3">
