@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildChatBody, executeChat, headersFromSettings, isStreaming, joinEndpoint, messagesSample, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
+import { buildChatBody, executeChat, headersFromSettings, isStreaming, joinEndpoint, messagesSample, probeChatBody, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings, type Settings } from "../src/lib/prompt/types";
 
 function settings(config: Record<string, unknown>, patch: Partial<Settings> = {}): Settings {
@@ -71,18 +71,16 @@ test("messages sample is one generic system and user pair", () => {
   assert.deepEqual(messagesSample(), stageMessages("你的名字叫牛轰轰", "你叫什么"));
 });
 
-test("a drawer probe sends only the short user message", () => {
-  const body = buildChatBody(
+test("a drawer probe sends the messages sample and ignores JSON messages", () => {
+  const body = probeChatBody(
     settings({
       model: "demo",
       stream: "False",
       temperature: 0.01,
-      messages: [{ role: "system", content: "不要用" }],
+      messages: [{ role: "user", content: "不要用" }],
     }),
-    "",
-    "你好",
   );
-  assert.deepEqual(body.messages, [{ role: "user", content: "你好" }]);
+  assert.deepEqual(body.messages, messagesSample());
   assert.equal(body.temperature, 0.01);
   assert.equal(body.stream, "False");
   assert.equal("headers" in body, false);

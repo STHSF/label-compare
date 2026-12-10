@@ -8,6 +8,7 @@ import {
   isAbortError,
   messagesSample,
   parseModelConfig,
+  probeChatBody,
   resolveEndpoint,
 } from "@/lib/prompt/request";
 import type { ModelProfile, Settings } from "@/lib/prompt/types";
@@ -107,7 +108,7 @@ export default function ConfigDrawer({
       const view = await executeChat({
         url: resolveEndpoint(current.url),
         headers: headersFromSettings(current),
-        body: buildChatBody(current, "", "你好"),
+        body: probeChatBody(current),
         useProxy: current.useProxy && hasProxy,
         signal: controller.signal,
         onUpdate: () => {},
@@ -278,7 +279,7 @@ export default function ConfigDrawer({
               }`}
               aria-live="polite"
             >
-              {shown.kind === "idle" && "用当前地址和 JSON 发送用户消息「你好」，不改页面上的提示词和调用结果。"}
+              {shown.kind === "idle" && "用当前地址、JSON 和上面的 messages 样例发送，不改页面上的提示词和调用结果。"}
               {shown.kind === "running" && "请求中"}
               {shown.kind === "stopped" && "已停止"}
               {shown.kind === "ok" && shown.text}

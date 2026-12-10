@@ -90,9 +90,16 @@ export function stageMessages(systemPrompt: string, userPrompt: string): Array<{
 export const SAMPLE_SYSTEM_PROMPT = "你的名字叫牛轰轰";
 export const SAMPLE_USER_PROMPT = "你叫什么";
 
-/** One read-only example of the messages array. It is not sent and does not replace a real call. */
+/** Read-only example shown in the config drawer. The drawer's test sends this array. */
 export function messagesSample(): Array<{ role: "system" | "user"; content: string }> {
   return stageMessages(SAMPLE_SYSTEM_PROMPT, SAMPLE_USER_PROMPT);
+}
+
+/** Config-drawer test: hyperparameters come from the JSON, messages come from the sample. */
+export function probeChatBody(settings: Settings): Record<string, unknown> {
+  const body = buildChatBody(settings, "", "");
+  body.messages = messagesSample();
+  return body;
 }
 
 export function buildChatBody(
