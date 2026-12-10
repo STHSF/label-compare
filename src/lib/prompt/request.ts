@@ -1,22 +1,22 @@
 import { formatHttpError, readCompletion, type CompletionView } from "./parseResponse";
 import type { Settings } from "./types";
 
-export function resolveEndpoint(baseUrl: string, path: string): string {
+/** Join a legacy base URL and path. An absolute http(s) path is used as-is. */
+export function joinEndpoint(baseUrl: string, path: string): string {
   const target = path.trim();
   if (/^https?:\/\//i.test(target)) return target;
   const base = baseUrl.trim().replace(/\/+$/, "");
-  if (!base) throw new Error("请填写 API Base URL，或以 http(s) 开头的完整 Chat Completions 地址");
-  if (!/^https?:\/\//i.test(base)) throw new Error("API Base URL 需要以 http:// 或 https:// 开头");
+  if (!base) throw new Error("请填写 Chat Completions 地址");
+  if (!/^https?:\/\//i.test(base)) throw new Error("Chat Completions 地址需要以 http:// 或 https:// 开头");
   const suffix = target ? (target.startsWith("/") ? target : `/${target}`) : "/chat/completions";
   return base + suffix;
 }
 
-function optionalNumber(label: string, raw: string): number | undefined {
-  const text = raw.trim();
-  if (!text) return undefined;
-  const value = Number(text);
-  if (!Number.isFinite(value)) throw new Error(`${label}不是有效数字`);
-  return value;
+export function resolveEndpoint(url: string): string {
+  const target = url.trim();
+  if (!target) throw new Error("请填写 Chat Completions 地址");
+  if (!/^https?:\/\//i.test(target)) throw new Error("Chat Completions 地址需要以 http:// 或 https:// 开头");
+  return target;
 }
 
 /** True only for boolean true or a string whose trimmed text is "true" (any case). The string "False" is not streaming. */
@@ -26,24 +26,57 @@ export function isStreaming(value: unknown): boolean {
   return false;
 }
 
-export function streamBodyValue(settings: Settings): boolean | string {
-  if (settings.streamKind === "string") return settings.stream ? "True" : "False";
-  return settings.stream;
-}
-
-function parseObjectJson(raw: string, label: string): Record<string, unknown> | undefined {
+export function parseModelConfig(raw: string): Record<string, unknown> {
   const text = raw.trim();
-  if (!text) return undefined;
+  if (!text) throw new Error("配置 JSON 无法解析");
   let parsed: unknown;
   try {
     parsed = JSON.parse(text) as unknown;
   } catch {
-    throw new Error(`${label} 无法解析`);
+    throw new Error("配置 JSON 无法解析");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${label} 必须是对象`);
+    throw new Error("配置 JSON 必须是对象");
   }
   return parsed as Record<string, unknown>;
+}
+
+export function modelName(settings: Settings): string {
+  try {
+    const model = parseModelConfig(settings.configJson).model;
+    return typeof model === "string" ? model.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+function headerText(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value && typeof value === "object") return JSON.stringify(value);
+  return null;
+}
+
+export function headersFromConfig(config: Record<string, unknown>): Record<string, string> {
+  const source = config.headers;
+  const record: Record<string, string> = {};
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
+      const name = key.trim();
+      if (!name) continue;
+      const text = headerText(value);
+      if (text == null) continue;
+      if (name.toLowerCase() === "authorization" && (text.trim() === "" || /^bearer\s*$/i.test(text.trim()))) continue;
+      record[name] = text;
+    }
+  }
+  const hasContentType = Object.keys(record).some((key) => key.toLowerCase() === "content-type");
+  if (!hasContentType) record["Content-Type"] = "application/json";
+  return record;
+}
+
+export function headersFromSettings(settings: Settings): Record<string, string> {
+  return headersFromConfig(parseModelConfig(settings.configJson));
 }
 
 /** Planning or summary re-call: that stage's system prompt, then only this turn's user prompt. */
@@ -60,8 +93,9 @@ export function buildChatBody(
   user: string,
   options?: { stagePair?: boolean },
 ): Record<string, unknown> {
-  const model = settings.model.trim();
-  if (!model) throw new Error("请填写模型名");
+  const config = parseModelConfig(settings.configJson);
+  const model = typeof config.model === "string" ? config.model.trim() : "";
+  if (!model) throw new Error("请在 JSON 里填写 model");
   const messages: Array<{ role: string; content: string }> = options?.stagePair
     ? stageMessages(system, user)
     : [];
@@ -69,59 +103,14 @@ export function buildChatBody(
     if (system.trim()) messages.push({ role: "system", content: system });
     messages.push({ role: "user", content: user });
   }
-  const chatTemplateKwargs = parseObjectJson(settings.chatTemplateKwargs, "chat_template_kwargs");
-  const body: Record<string, unknown> = {
-    model,
-    messages,
-    enable_thinking: settings.enableThinking,
-  };
-  const temperature = optionalNumber("temperature", settings.temperature);
-  if (temperature != null) body.temperature = temperature;
-  const topP = optionalNumber("top_p", settings.topP);
-  if (topP != null) body.top_p = topP;
-  const maxTokensText = settings.maxTokens.trim();
-  if (maxTokensText) {
-    const maxTokens = Number(maxTokensText);
-    if (!Number.isInteger(maxTokens) || maxTokens <= 0) {
-      throw new Error("生成长度需要是正整数");
-    }
-    body[settings.maxTokensField] = maxTokens;
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (key === "headers" || key === "messages") continue;
+    body[key] = value;
   }
-  body.stream = streamBodyValue(settings);
-  if (chatTemplateKwargs) body.chat_template_kwargs = chatTemplateKwargs;
-  const extras = parseObjectJson(settings.extrasJson, "额外 JSON");
-  if (extras) {
-    const rest = { ...extras };
-    delete rest.model;
-    delete rest.messages;
-    delete rest.stream;
-    delete rest.enable_thinking;
-    delete rest.chat_template_kwargs;
-    Object.assign(body, rest);
-    body.model = model;
-    body.messages = messages;
-    body.enable_thinking = settings.enableThinking;
-    body.stream = streamBodyValue(settings);
-    if (chatTemplateKwargs) body.chat_template_kwargs = chatTemplateKwargs;
-    else delete body.chat_template_kwargs;
-  }
+  body.model = model;
+  body.messages = messages;
   return body;
-}
-
-export function headersToRecord(headers: Settings["headers"]): Record<string, string> {
-  const record: Record<string, string> = {};
-  for (const header of headers) {
-    if (!header.enabled) continue;
-    const key = header.key.trim();
-    if (!key) continue;
-    if (key.toLowerCase() === "authorization" && (header.value.trim() === "" || /^bearer\s*$/i.test(header.value.trim()))) {
-      continue;
-    }
-    record[key] = header.value;
-  }
-  const hasContentType = Object.keys(record).some((key) => key.toLowerCase() === "content-type");
-  if (!hasContentType) record["Content-Type"] = "application/json";
-  return record;
 }
 
 export function isAbortError(error: unknown): boolean {

@@ -1,28 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildChatBody, executeChat, headersToRecord, isStreaming, resolveEndpoint } from "../src/lib/prompt/request";
+import { buildChatBody, executeChat, headersFromSettings, isStreaming, joinEndpoint, resolveEndpoint } from "../src/lib/prompt/request";
 import { defaultSettings, type Settings } from "../src/lib/prompt/types";
 
-function settings(patch: Partial<Settings> = {}): Settings {
-  return { ...defaultSettings(), model: "demo", ...patch };
+function settings(config: Record<string, unknown>, patch: Partial<Settings> = {}): Settings {
+  return { ...defaultSettings(), ...patch, configJson: JSON.stringify(config) };
 }
 
-test("joins base url and path, and accepts a full url", () => {
-  assert.equal(resolveEndpoint("https://api.openai.com/v1/", "/chat/completions"), "https://api.openai.com/v1/chat/completions");
-  assert.equal(resolveEndpoint("http://127.0.0.1:11434/v1", "chat/completions"), "http://127.0.0.1:11434/v1/chat/completions");
+test("joins a legacy base url and path, and accepts a full url", () => {
+  assert.equal(joinEndpoint("https://api.openai.com/v1/", "/chat/completions"), "https://api.openai.com/v1/chat/completions");
+  assert.equal(joinEndpoint("http://127.0.0.1:11434/v1", "chat/completions"), "http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal(joinEndpoint("", "https://example.test/v1/chat/completions"), "https://example.test/v1/chat/completions");
+  assert.throws(() => joinEndpoint("", "/chat/completions"), /Chat Completions 地址/);
   assert.equal(
-    resolveEndpoint("", "https://example.test/v1/chat/completions"),
-    "https://example.test/v1/chat/completions",
+    resolveEndpoint("http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions"),
+    "http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions",
   );
-  assert.throws(() => resolveEndpoint("", "/chat/completions"), /Base URL/);
+  assert.throws(() => resolveEndpoint("not-a-url"), /http/);
 });
 
 test("default settings reproduce the reference call, without an Authorization token", () => {
   const preset = defaultSettings();
-  assert.equal(
-    resolveEndpoint(preset.baseUrl, preset.path),
-    "http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions",
-  );
+  assert.equal(resolveEndpoint(preset.url), "http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions");
   assert.deepEqual(buildChatBody(preset, "", "你好"), {
     model: "ds41-flash",
     messages: [{ role: "user", content: "你好" }],
@@ -31,36 +30,34 @@ test("default settings reproduce the reference call, without an Authorization to
     stream: "False",
     chat_template_kwargs: { thinking: false, reasoning_effort: "high" },
   });
-  const headers = headersToRecord(preset.headers);
+  const headers = headersFromSettings(preset);
   assert.equal("Authorization" in headers, false);
   assert.equal(headers.biz, '{"agent":"batch_run","plat":"postman","type":""}');
   assert.equal(headers["Content-Type"], "application/json");
-  assert.equal(preset.headers.find((header) => header.key === "Authorization")?.value, "");
+  const stored = JSON.parse(preset.configJson) as { headers: { Authorization: string } };
+  assert.equal(stored.headers.Authorization, "");
 });
 
-test("string stream False is off, and form fields win over extras", () => {
+test("hyperparameters come from JSON, and messages do not", () => {
   assert.equal(isStreaming("False"), false);
   assert.equal(isStreaming("True"), true);
   assert.equal(isStreaming(false), false);
   const body = buildChatBody(
     settings({
-      temperature: "0",
-      topP: "",
-      maxTokens: "128",
-      maxTokensField: "max_completion_tokens",
+      model: "demo",
+      temperature: 0,
+      max_completion_tokens: 128,
       stream: true,
-      streamKind: "boolean",
-      enableThinking: false,
-      chatTemplateKwargs: '{"thinking": false}',
-      extrasJson:
-        '{"temperature":0.2,"enable_thinking":true,"model":"nope","messages":[],"stream":"False","chat_template_kwargs":{"thinking":true}}',
+      enable_thinking: false,
+      chat_template_kwargs: { thinking: false },
+      messages: [{ role: "user", content: "不要用这条" }],
     }),
     "系统",
     "用户",
   );
   assert.equal(body.model, "demo");
   assert.equal(body.stream, true);
-  assert.equal(body.temperature, 0.2);
+  assert.equal(body.temperature, 0);
   assert.equal(body.max_completion_tokens, 128);
   assert.equal(body.enable_thinking, false);
   assert.deepEqual(body.chat_template_kwargs, { thinking: false });
@@ -70,30 +67,33 @@ test("string stream False is off, and form fields win over extras", () => {
   ]);
 });
 
-test("omits empty sampling fields and an empty system message", () => {
-  const body = buildChatBody(settings({ temperature: "", topP: "0.9", maxTokens: "" }), "  ", "你好");
+test("omits keys that are not in the JSON, and an empty system message", () => {
+  const body = buildChatBody(settings({ model: "demo", top_p: 0.9, stream: "False" }), "  ", "你好");
   assert.equal("temperature" in body, false);
   assert.equal(body.top_p, 0.9);
   assert.equal("max_tokens" in body, false);
+  assert.equal(body.stream, "False");
   assert.deepEqual(body.messages, [{ role: "user", content: "你好" }]);
 });
 
-test("rejects a bad extras payload and a non-integer length", () => {
-  assert.throws(() => buildChatBody(settings({ extrasJson: "[]" }), "", "hi"), /对象/);
-  assert.throws(() => buildChatBody(settings({ maxTokens: "1.5" }), "", "hi"), /正整数/);
-  assert.throws(() => buildChatBody(settings({ model: "  " }), "", "hi"), /模型名/);
+test("rejects JSON that cannot be parsed and a missing model", () => {
+  assert.throws(() => buildChatBody({ ...defaultSettings(), configJson: "[]" }, "", "hi"), /对象/);
+  assert.throws(() => buildChatBody({ ...defaultSettings(), configJson: "{" }, "", "hi"), /无法解析/);
+  assert.throws(() => buildChatBody(settings({ model: "  " }), "", "hi"), /model/);
 });
 
 test("skips an empty bearer token and keeps biz as a raw string", () => {
-  const headers = headersToRecord([
-    { id: "1", key: "Authorization", value: "", enabled: true },
-    { id: "2", key: "Authorization", value: "Bearer ", enabled: true },
-    { id: "4", key: "biz", value: '{"agent":"batch_run","plat":"postman","type":""}', enabled: true },
-    { id: "3", key: "X-Off", value: "no", enabled: false },
-  ]);
+  const headers = headersFromSettings(
+    settings({
+      model: "demo",
+      headers: {
+        Authorization: "Bearer ",
+        biz: '{"agent":"batch_run","plat":"postman","type":""}',
+      },
+    }),
+  );
   assert.equal(headers.Authorization, undefined);
   assert.equal(headers.biz, '{"agent":"batch_run","plat":"postman","type":""}');
-  assert.equal(headers["X-Off"], undefined);
   assert.equal(headers["Content-Type"], "application/json");
 });
 

@@ -1,4 +1,5 @@
 import { uid } from "./id";
+import { joinEndpoint } from "./request";
 import { defaultSettings, type ModelProfile, type RunStatus } from "./types";
 
 export type SectionKind = "plan" | "summary";
@@ -246,45 +247,41 @@ export function profilesForRecord(fields: Record<string, unknown>): ModelProfile
 export function profileForEndpoint(label: string, url: string, params: unknown): ModelProfile {
   const settings = defaultSettings();
   const split = splitChatUrl(url);
-  settings.baseUrl = split.baseUrl;
-  settings.path = split.path;
-  settings.headers = settings.headers.map((header) =>
-    header.key.toLowerCase() === "authorization" ? { ...header, id: uid(), value: "" } : { ...header, id: uid() },
-  );
+  try {
+    settings.url = joinEndpoint(split.baseUrl, split.path);
+  } catch {
+    settings.url = url;
+  }
+  const config = JSON.parse(settings.configJson) as Record<string, unknown>;
+  const headers: Record<string, string> = {
+    ...(config.headers as Record<string, string>),
+    Authorization: "",
+  };
   if (params && typeof params === "object" && !Array.isArray(params)) {
     const record = params as Record<string, unknown>;
-    if (typeof record.model === "string" && record.model.trim()) settings.model = record.model.trim();
-    if (typeof record.temperature === "number" || typeof record.temperature === "string") {
-      settings.temperature = String(record.temperature);
-    }
-    if (typeof record.maxTokens === "number" && Number.isFinite(record.maxTokens)) {
-      settings.maxTokens = String(record.maxTokens);
-      settings.maxTokensField = "max_tokens";
-    }
+    if (typeof record.model === "string" && record.model.trim()) config.model = record.model.trim();
+    if (typeof record.temperature === "number" && Number.isFinite(record.temperature)) config.temperature = record.temperature;
+    else if (typeof record.temperature === "string" && record.temperature.trim()) config.temperature = record.temperature.trim();
+    if (typeof record.maxTokens === "number" && Number.isFinite(record.maxTokens)) config.max_tokens = record.maxTokens;
     const kwargs = record.chat_template_kwargs;
     if (kwargs && typeof kwargs === "object" && !Array.isArray(kwargs)) {
-      settings.chatTemplateKwargs = JSON.stringify(kwargs, null, 2);
+      config.chat_template_kwargs = kwargs;
       const enable = (kwargs as Record<string, unknown>).enable_thinking;
-      if (typeof enable === "boolean") settings.enableThinking = enable;
+      if (typeof enable === "boolean") config.enable_thinking = enable;
     }
-    if (record.clientType === "stream") {
-      settings.stream = true;
-      settings.streamKind = "boolean";
-    }
-    const extras: Record<string, unknown> = {};
+    if (record.clientType === "stream") config.stream = true;
     for (const key of ["provider", "contextWindow", "connectTimeout", "readTimeout", "clientType", "fallback"]) {
-      if (record[key] != null) extras[key] = record[key];
+      if (record[key] != null) config[key] = record[key];
     }
-    if (Object.keys(extras).length) settings.extrasJson = JSON.stringify(extras, null, 2);
     if (record.headers && typeof record.headers === "object" && !Array.isArray(record.headers)) {
       for (const [key, value] of Object.entries(record.headers as Record<string, unknown>)) {
         if (/^authorization$/i.test(key) || typeof value !== "string" || !value.trim()) continue;
-        const existing = settings.headers.find((header) => header.key.toLowerCase() === key.toLowerCase());
-        if (existing) existing.value = value;
-        else settings.headers.push({ id: uid(), key, value, enabled: true });
+        headers[key] = value;
       }
     }
   }
+  config.headers = headers;
+  settings.configJson = JSON.stringify(config, null, 2);
   return { id: uid(), name: label, settings };
 }
 

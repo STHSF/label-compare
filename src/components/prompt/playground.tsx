@@ -6,7 +6,7 @@ import ConfigDrawer from "@/components/prompt/config-drawer";
 import { PlannerWorkspace } from "@/components/prompt/planner-workspace";
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 import { uid } from "@/lib/prompt/id";
-import { buildChatBody, executeChat, headersToRecord, isAbortError, resolveEndpoint, streamBodyValue } from "@/lib/prompt/request";
+import { buildChatBody, executeChat, headersFromSettings, isAbortError, modelName, resolveEndpoint } from "@/lib/prompt/request";
 import { loadState, saveState, type PersistedState } from "@/lib/prompt/storage";
 import { formatTaskTitle, parsePlannerJsonl, templateJsonl, type ImportTask, type PlannerCard, type PromptTurn, type SectionKind } from "@/lib/prompt/planner";
 import { downloadText, importedToRows, parseTableFile, rowsToCsv, templateCsv } from "@/lib/prompt/table";
@@ -99,10 +99,7 @@ export default function Playground() {
     const profile: ModelProfile = {
       id: uid(),
       name: nextProfileName(profiles),
-      settings: {
-        ...defaultSettings(),
-        headers: defaultSettings().headers.map((header) => ({ ...header, id: uid() })),
-      },
+      settings: defaultSettings(),
     };
     setProfiles((list) => [...list, profile]);
     setActiveProfileId(profile.id);
@@ -136,7 +133,7 @@ export default function Playground() {
       setConcurrency(loaded.concurrency);
       setStopOnError(loaded.stopOnError);
       const active = loaded.profiles.find((profile) => profile.id === loaded.activeProfileId) ?? loaded.profiles[0];
-      setConfigOpen(!active?.settings.model.trim());
+      setConfigOpen(!active || !modelName(active.settings));
     } else {
       setConfigOpen(true);
     }
@@ -230,8 +227,8 @@ export default function Playground() {
     let request: { url: string; headers: Record<string, string>; body: Record<string, unknown> };
     try {
       request = {
-        url: resolveEndpoint(args.settings.baseUrl, args.settings.path),
-        headers: headersToRecord(args.settings.headers),
+        url: resolveEndpoint(args.settings.url),
+        headers: headersFromSettings(args.settings),
         body: buildChatBody(args.settings, args.system, args.user),
       };
     } catch (error) {
@@ -291,9 +288,9 @@ export default function Playground() {
   async function runBatch() {
     if (busyRef.current) return;
     try {
-      resolveEndpoint(settings.baseUrl, settings.path);
+      resolveEndpoint(settings.url);
       buildChatBody(settings, "检查", "检查");
-      headersToRecord(settings.headers);
+      headersFromSettings(settings);
     } catch (error) {
       setBanner(error instanceof Error ? error.message : "配置无效");
       setConfigOpen(true);
@@ -368,7 +365,7 @@ export default function Playground() {
 
   function profileUrl(profile: ModelProfile): string {
     try {
-      return resolveEndpoint(profile.settings.baseUrl, profile.settings.path);
+      return resolveEndpoint(profile.settings.url);
     } catch {
       return profile.id;
     }
@@ -470,8 +467,8 @@ export default function Playground() {
     let request: { url: string; headers: Record<string, string>; body: Record<string, unknown> };
     try {
       request = {
-        url: resolveEndpoint(profile.settings.baseUrl, profile.settings.path),
-        headers: headersToRecord(profile.settings.headers),
+        url: resolveEndpoint(profile.settings.url),
+        headers: headersFromSettings(profile.settings),
         body: buildChatBody(profile.settings, card.sysPrompt, turn.prompt, { stagePair: true }),
       };
     } catch (error) {
@@ -536,13 +533,6 @@ export default function Playground() {
         <div className="grid flex-1 place-items-center text-sm text-[#6d665c]">正在打开本地会话…</div>
       </div>
     );
-  }
-
-  let endpoint = settings.baseUrl.trim();
-  try {
-    endpoint = resolveEndpoint(settings.baseUrl, settings.path);
-  } catch {
-    endpoint = "地址未完成";
   }
 
   return (
@@ -628,8 +618,6 @@ export default function Playground() {
           profiles={profiles}
           activeId={activeProfile?.id ?? ""}
           settings={settings}
-          systemPrompt={(section === "plan" ? planCards : summaryCards)[0]?.sysPrompt ?? ""}
-          userPrompt={(section === "plan" ? planCards : summaryCards)[0]?.turns[0]?.prompt ?? ""}
           onClose={() => setConfigOpen(false)}
           onSelect={selectProfile}
           onRename={renameProfile}

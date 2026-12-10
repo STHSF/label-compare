@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { diffPieces } from "../src/lib/prompt/diff";
 import { classifyRecord, endpointCandidates, formatTaskTitle, groupImportedRecords, normalizeWorkspace, parsePlannerJsonl, redactAuthorization, templateJsonl } from "../src/lib/prompt/planner";
-import { buildChatBody, headersToRecord, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
+import { buildChatBody, headersFromSettings, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings } from "../src/lib/prompt/types";
 
 const sample = {
@@ -130,14 +130,14 @@ test("old flat rows still import as one planning turn", () => {
 
 test("seeds endpoint profiles from modelUrl and desc, with empty Authorization", () => {
   const parsed = parsePlannerJsonl(`${JSON.stringify(sample.data[0])}\n`);
-  const urls = parsed.profiles.map((profile) => resolveEndpoint(profile.settings.baseUrl, profile.settings.path));
+  const urls = parsed.profiles.map((profile) => resolveEndpoint(profile.settings.url));
   assert.ok(urls.includes("http://10.181.64.4/label/v1/chat/completions"));
   assert.ok(urls.includes("http://10.181.64.4/deepseek_v4_flash_plan/v1/chat/completions"));
   assert.ok(urls.includes("http://10.181.64.4/planner/v1/chat/completions"));
   const primary = parsed.profiles[0];
   assert.equal(primary?.name, "主接口");
-  assert.equal(primary?.settings.model, "deepseek-v4-flash");
-  const headers = headersToRecord(primary?.settings.headers ?? []);
+  assert.equal(JSON.parse(primary?.settings.configJson ?? "{}").model, "deepseek-v4-flash");
+  const headers = headersFromSettings(primary!.settings);
   assert.equal(headers.Authorization, undefined);
   const body = buildChatBody(primary!.settings, "你是规划模块", "问题");
   assert.equal(JSON.stringify(body).includes("Bearer"), false);
@@ -157,7 +157,9 @@ test("a plan turn call is that stage system prompt plus only that turn's user pr
     { role: "user", content: "总结可以是字符串" },
   ]);
   const settings = defaultSettings();
-  settings.extrasJson = JSON.stringify({ messages: [{ role: "user", content: "不要用这条" }] });
+  const config = JSON.parse(settings.configJson) as Record<string, unknown>;
+  config.messages = [{ role: "user", content: "不要用这条" }];
+  settings.configJson = JSON.stringify(config);
   const body = buildChatBody(settings, plan.sysPrompt, plan.turns[0]?.prompt ?? "", { stagePair: true });
   assert.deepEqual(body.messages, stageMessages(plan.sysPrompt, plan.turns[0]?.prompt ?? ""));
 });

@@ -1,32 +1,13 @@
-export type HeaderRow = {
-  id: string;
-  key: string;
-  value: string;
-  enabled: boolean;
-};
-
-export type MaxTokensField = "max_tokens" | "max_completion_tokens";
-
-/** `string` sends "True" / "False". `boolean` sends true / false. */
-export type StreamKind = "string" | "boolean";
-
+/**
+ * One model version.
+ * `url` is the full Chat Completions address.
+ * `configJson` is one object: `headers` are request headers, every other key is a body parameter.
+ * `messages` in that JSON is ignored; calls build messages from the prompts.
+ */
 export type Settings = {
-  baseUrl: string;
-  path: string;
-  model: string;
-  temperature: string;
-  topP: string;
-  maxTokens: string;
-  maxTokensField: MaxTokensField;
-  /** Whether the call should stream. Combined with streamKind. */
-  stream: boolean;
-  streamKind: StreamKind;
-  enableThinking: boolean;
-  /** JSON object sent as chat_template_kwargs. Empty omits the field. */
-  chatTemplateKwargs: string;
-  extrasJson: string;
+  url: string;
+  configJson: string;
   useProxy: boolean;
-  headers: HeaderRow[];
 };
 
 export type RunStatus = "idle" | "running" | "ok" | "error" | "cancelled";
@@ -72,31 +53,32 @@ export const NO_THINKING_NOTE =
 
 export const DEFAULT_BIZ_HEADER = '{"agent":"batch_run","plat":"postman","type":""}';
 
-export const DEFAULT_CHAT_TEMPLATE_KWARGS = `{
-  "thinking": false,
-  "reasoning_effort": "high"
-}`;
+export const DEFAULT_CHAT_URL = "http://10.184.131.15/youfu/ds_v41_flash_test/v1/chat/completions";
+
+/** Default headers plus body parameters. `headers` is not sent as a body field. */
+export function defaultConfig(): Record<string, unknown> {
+  return {
+    headers: {
+      Authorization: "",
+      biz: DEFAULT_BIZ_HEADER,
+      "Content-Type": "application/json",
+    },
+    model: "ds41-flash",
+    enable_thinking: true,
+    temperature: 0.01,
+    stream: "False",
+    chat_template_kwargs: {
+      thinking: false,
+      reasoning_effort: "high",
+    },
+  };
+}
 
 export function defaultSettings(): Settings {
   return {
-    baseUrl: "http://10.184.131.15/youfu/ds_v41_flash_test/v1",
-    path: "/chat/completions",
-    model: "ds41-flash",
-    temperature: "0.01",
-    topP: "",
-    maxTokens: "",
-    maxTokensField: "max_tokens",
-    stream: false,
-    streamKind: "string",
-    enableThinking: true,
-    chatTemplateKwargs: DEFAULT_CHAT_TEMPLATE_KWARGS,
-    extrasJson: "",
+    url: DEFAULT_CHAT_URL,
+    configJson: JSON.stringify(defaultConfig(), null, 2),
     useProxy: false,
-    headers: [
-      { id: "h-authorization", key: "Authorization", value: "", enabled: true },
-      { id: "h-biz", key: "biz", value: DEFAULT_BIZ_HEADER, enabled: true },
-      { id: "h-content-type", key: "Content-Type", value: "application/json", enabled: true },
-    ],
   };
 }
 
