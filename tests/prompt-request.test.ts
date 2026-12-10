@@ -68,7 +68,7 @@ test("hyperparameters come from JSON, and messages do not", () => {
 });
 
 test("messages sample is one generic system and user pair", () => {
-  assert.deepEqual(messagesSample(), stageMessages("<修改后的系统提示词>", "<修改后的用户提示词>"));
+  assert.deepEqual(messagesSample(), stageMessages("你的名字叫牛轰轰", "你叫什么"));
 });
 
 test("a drawer probe sends only the short user message", () => {

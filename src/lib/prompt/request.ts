@@ -87,8 +87,8 @@ export function stageMessages(systemPrompt: string, userPrompt: string): Array<{
   ];
 }
 
-export const SAMPLE_SYSTEM_PROMPT = "<修改后的系统提示词>";
-export const SAMPLE_USER_PROMPT = "<修改后的用户提示词>";
+export const SAMPLE_SYSTEM_PROMPT = "你的名字叫牛轰轰";
+export const SAMPLE_USER_PROMPT = "你叫什么";
 
 /** One read-only example of the messages array. It is not sent and does not replace a real call. */
 export function messagesSample(): Array<{ role: "system" | "user"; content: string }> {
