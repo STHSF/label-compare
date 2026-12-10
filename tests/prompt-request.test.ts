@@ -67,6 +67,23 @@ test("hyperparameters come from JSON, and messages do not", () => {
   ]);
 });
 
+test("a drawer probe sends only the short user message", () => {
+  const body = buildChatBody(
+    settings({
+      model: "demo",
+      stream: "False",
+      temperature: 0.01,
+      messages: [{ role: "system", content: "不要用" }],
+    }),
+    "",
+    "你好",
+  );
+  assert.deepEqual(body.messages, [{ role: "user", content: "你好" }]);
+  assert.equal(body.temperature, 0.01);
+  assert.equal(body.stream, "False");
+  assert.equal("headers" in body, false);
+});
+
 test("omits keys that are not in the JSON, and an empty system message", () => {
   const body = buildChatBody(settings({ model: "demo", top_p: 0.9, stream: "False" }), "  ", "你好");
   assert.equal("temperature" in body, false);

@@ -1,10 +1,30 @@
 "use client";
 
-import { parseModelConfig, resolveEndpoint } from "@/lib/prompt/request";
+import { useEffect, useRef, useState } from "react";
+import {
+  buildChatBody,
+  executeChat,
+  headersFromSettings,
+  isAbortError,
+  parseModelConfig,
+  resolveEndpoint,
+} from "@/lib/prompt/request";
 import type { ModelProfile, Settings } from "@/lib/prompt/types";
-import { btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
+import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
 
 const hasProxy = process.env.NEXT_PUBLIC_HAS_PROXY === "1";
+
+type ProbeResult =
+  | { kind: "idle" }
+  | { kind: "running" }
+  | { kind: "ok"; text: string }
+  | { kind: "error"; text: string };
+
+function brief(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= 240) return trimmed;
+  return `${trimmed.slice(0, 240)}…`;
+}
 
 export default function ConfigDrawer({
   open,
@@ -29,9 +49,22 @@ export default function ConfigDrawer({
   onDelete: (id: string) => void;
   onChange: (settings: Settings) => void;
 }) {
+  const [probe, setProbe] = useState<{ profileId: string; result: ProbeResult }>({
+    profileId: activeId,
+    result: { kind: "idle" },
+  });
+  const runningRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => abortRef.current?.abort();
+  }, []);
+
   if (!open) return null;
 
   const active = profiles.find((profile) => profile.id === activeId) ?? profiles[0];
+  const shown: ProbeResult = probe.profileId === activeId ? probe.result : { kind: "idle" };
+  const testing = shown.kind === "running";
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => onChange({ ...settings, [key]: value });
 
   let urlError = "";
@@ -45,6 +78,36 @@ export default function ConfigDrawer({
     parseModelConfig(settings.configJson);
   } catch (error) {
     configError = error instanceof Error ? error.message : "配置 JSON 无法解析";
+  }
+
+  async function runProbe() {
+    if (runningRef.current) return;
+    const profileId = activeId;
+    const current = settings;
+    runningRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setProbe({ profileId, result: { kind: "running" } });
+    try {
+      const view = await executeChat({
+        url: resolveEndpoint(current.url),
+        headers: headersFromSettings(current),
+        body: buildChatBody(current, "", "你好"),
+        useProxy: current.useProxy && hasProxy,
+        signal: controller.signal,
+        onUpdate: () => {},
+      });
+      if (controller.signal.aborted) return;
+      const text = brief(view.output) || brief(view.thinking);
+      setProbe({ profileId, result: { kind: "ok", text: text ? `成功：${text}` : "成功" } });
+    } catch (error) {
+      if (isAbortError(error) || controller.signal.aborted) return;
+      const message = error instanceof Error ? error.message : "测试失败";
+      setProbe({ profileId, result: { kind: "error", text: brief(message) } });
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      runningRef.current = false;
+    }
   }
 
   return (
@@ -170,6 +233,24 @@ export default function ConfigDrawer({
               </p>
             )}
           </section>
+        </div>
+        <div className="shrink-0 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-3">
+          <div className="flex items-start gap-3">
+            <button type="button" className={`${btnPrimary} shrink-0`} disabled={testing} onClick={() => void runProbe()}>
+              {testing ? "测试中" : "测试"}
+            </button>
+            <p
+              className={`min-w-0 flex-1 whitespace-pre-wrap break-all text-xs leading-5 ${
+                shown.kind === "error" ? "text-[#9b2c2c]" : shown.kind === "ok" ? "text-[#115e59]" : "text-[#6d665c]"
+              }`}
+              aria-live="polite"
+            >
+              {shown.kind === "idle" && "用当前地址和 JSON 发送用户消息「你好」，不改页面上的提示词和调用结果。"}
+              {shown.kind === "running" && "请求中"}
+              {shown.kind === "ok" && shown.text}
+              {shown.kind === "error" && shown.text}
+            </p>
+          </div>
         </div>
       </div>
     </div>
