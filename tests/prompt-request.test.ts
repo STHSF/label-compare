@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildChatBody, executeChat, headersFromSettings, isStreaming, joinEndpoint, messagesSampleBlocks, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
+import { buildChatBody, executeChat, headersFromSettings, isStreaming, joinEndpoint, messagesSample, resolveEndpoint, stageMessages } from "../src/lib/prompt/request";
 import { defaultSettings, type Settings } from "../src/lib/prompt/types";
 
 function settings(config: Record<string, unknown>, patch: Partial<Settings> = {}): Settings {
@@ -67,19 +67,8 @@ test("hyperparameters come from JSON, and messages do not", () => {
   ]);
 });
 
-test("messages sample shows edited prompts and placeholders for empty ones", () => {
-  const blocks = messagesSampleBlocks({
-    planSystem: "规划系统",
-    planTurns: [
-      { key: "turn1", prompt: "第一轮" },
-      { key: "turn2", prompt: "第二轮" },
-    ],
-    summarySystem: "",
-    summaryPrompt: "总结用户",
-  });
-  assert.deepEqual(blocks[0], { label: "规划 · turn1", messages: stageMessages("规划系统", "第一轮") });
-  assert.deepEqual(blocks[1], { label: "规划 · turn2", messages: stageMessages("规划系统", "第二轮") });
-  assert.deepEqual(blocks[2], { label: "总结", messages: stageMessages("<修改后的系统提示词>", "总结用户") });
+test("messages sample is one generic system and user pair", () => {
+  assert.deepEqual(messagesSample(), stageMessages("<修改后的系统提示词>", "<修改后的用户提示词>"));
 });
 
 test("a drawer probe sends only the short user message", () => {

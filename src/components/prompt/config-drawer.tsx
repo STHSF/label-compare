@@ -6,10 +6,9 @@ import {
   executeChat,
   headersFromSettings,
   isAbortError,
-  messagesSampleBlocks,
+  messagesSample,
   parseModelConfig,
   resolveEndpoint,
-  type MessagesSampleInput,
 } from "@/lib/prompt/request";
 import type { ModelProfile, Settings } from "@/lib/prompt/types";
 import { btnPrimary, btnQuiet, btnSecondary, inputClass, textareaClass } from "@/components/prompt/ui";
@@ -19,6 +18,7 @@ const hasProxy = process.env.NEXT_PUBLIC_HAS_PROXY === "1";
 type ProbeResult =
   | { kind: "idle" }
   | { kind: "running" }
+  | { kind: "stopped" }
   | { kind: "ok"; text: string }
   | { kind: "error"; text: string };
 
@@ -33,7 +33,6 @@ export default function ConfigDrawer({
   profiles,
   activeId,
   settings,
-  sample,
   onClose,
   onSelect,
   onRename,
@@ -45,7 +44,6 @@ export default function ConfigDrawer({
   profiles: ModelProfile[];
   activeId: string;
   settings: Settings;
-  sample: MessagesSampleInput;
   onClose: () => void;
   onSelect: (id: string) => void;
   onRename: (id: string, name: string) => void;
@@ -59,9 +57,14 @@ export default function ConfigDrawer({
   });
   const runningRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    return () => abortRef.current?.abort();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
   }, []);
 
   if (!open) return null;
@@ -84,8 +87,16 @@ export default function ConfigDrawer({
     configError = error instanceof Error ? error.message : "配置 JSON 无法解析";
   }
 
+  function stopProbe() {
+    abortRef.current?.abort();
+    setProbe({ profileId: activeId, result: { kind: "stopped" } });
+  }
+
   async function runProbe() {
-    if (runningRef.current) return;
+    if (runningRef.current) {
+      stopProbe();
+      return;
+    }
     const profileId = activeId;
     const current = settings;
     runningRef.current = true;
@@ -101,11 +112,19 @@ export default function ConfigDrawer({
         signal: controller.signal,
         onUpdate: () => {},
       });
-      if (controller.signal.aborted) return;
+      if (!mountedRef.current) return;
+      if (controller.signal.aborted) {
+        setProbe({ profileId, result: { kind: "stopped" } });
+        return;
+      }
       const text = brief(view.output) || brief(view.thinking);
       setProbe({ profileId, result: { kind: "ok", text: text ? `成功：${text}` : "成功" } });
     } catch (error) {
-      if (isAbortError(error) || controller.signal.aborted) return;
+      if (!mountedRef.current) return;
+      if (isAbortError(error) || controller.signal.aborted) {
+        setProbe({ profileId, result: { kind: "stopped" } });
+        return;
+      }
       const message = error instanceof Error ? error.message : "测试失败";
       setProbe({ profileId, result: { kind: "error", text: brief(message) } });
     } finally {
@@ -238,27 +257,20 @@ export default function ConfigDrawer({
             )}
             <div className="space-y-2 pt-1">
               <h4 className="text-xs font-medium text-[#1c1915]">messages 样例</h4>
-              <p className="text-xs leading-5 text-[#6d665c]">
-                只读，由页面右侧修改后的提示词生成，不会写入上面的 JSON。规划每次是该阶段的系统提示词加当前这一轮的用户提示词；总结是总结自己的系统提示词和用户提示词。
-              </p>
-              {messagesSampleBlocks(sample).map((block, index) => (
-                <div key={`${block.label}-${index}`} className="space-y-1">
-                  <p className="text-xs text-[#6d665c]">{block.label}</p>
-                  <pre
-                    aria-label={`messages 样例 ${block.label}`}
-                    className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#e4d9c8] bg-white px-3 py-2 font-mono text-[13px] leading-5 text-[#1c1915]"
-                  >
-                    {JSON.stringify(block.messages, null, 2)}
-                  </pre>
-                </div>
-              ))}
+              <p className="text-xs leading-5 text-[#6d665c]">只读，不会写入上面的 JSON。模型调用发出的 messages 是系统提示词加用户提示词。</p>
+              <pre
+                aria-label="messages 样例"
+                className="overflow-auto whitespace-pre-wrap break-all rounded-md border border-[#e4d9c8] bg-white px-3 py-2 font-mono text-[13px] leading-5 text-[#1c1915]"
+              >
+                {JSON.stringify(messagesSample(), null, 2)}
+              </pre>
             </div>
           </section>
         </div>
         <div className="shrink-0 border-t border-[#e4d9c8] bg-[#fbf7f0] px-4 py-3">
           <div className="flex items-start gap-3">
-            <button type="button" className={`${btnPrimary} shrink-0`} disabled={testing} onClick={() => void runProbe()}>
-              {testing ? "测试中" : "测试"}
+            <button type="button" className={`${btnPrimary} shrink-0`} onClick={() => void runProbe()}>
+              {testing ? "停止" : "测试"}
             </button>
             <p
               className={`min-w-0 flex-1 whitespace-pre-wrap break-all text-xs leading-5 ${
@@ -268,6 +280,7 @@ export default function ConfigDrawer({
             >
               {shown.kind === "idle" && "用当前地址和 JSON 发送用户消息「你好」，不改页面上的提示词和调用结果。"}
               {shown.kind === "running" && "请求中"}
+              {shown.kind === "stopped" && "已停止"}
               {shown.kind === "ok" && shown.text}
               {shown.kind === "error" && shown.text}
             </p>
