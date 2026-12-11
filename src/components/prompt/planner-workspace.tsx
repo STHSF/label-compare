@@ -114,7 +114,7 @@ export function PlannerWorkspace({
               return (
                 <li key={task.id}>
                   <div className="flex items-center gap-1 px-1">
-                    <div className="flex min-w-0 flex-1 items-center gap-0.5">
+                    <div className={`flex items-center gap-0.5 ${renaming === task.id ? "min-w-0 flex-1" : "shrink-0"}`}>
                       {renaming === task.id ? (
                         <input
                           autoFocus
@@ -135,7 +135,7 @@ export function PlannerWorkspace({
                         <button
                           type="button"
                           title="点击修改名称"
-                          className="min-w-0 truncate text-left text-sm font-medium text-[#1c1915] hover:underline"
+                          className="whitespace-nowrap text-left text-sm font-medium text-[#1c1915] hover:underline"
                           onClick={() => {
                             setPendingDelete(null);
                             setRenaming(task.id);
@@ -159,7 +159,11 @@ export function PlannerWorkspace({
                         </button>
                       )}
                     </div>
-                    {!confirming && task.fileName ? <span className="min-w-0 truncate text-[11px] text-[#8a8175]">{task.fileName}</span> : null}
+                    {!confirming && task.fileName ? (
+                      <span className="min-w-0 flex-1 truncate text-[11px] text-[#8a8175]">{task.fileName}</span>
+                    ) : (
+                      <span className="flex-1" />
+                    )}
                     <span className="shrink-0 rounded-full bg-[#e7e1d6] px-1.5 text-[11px] font-medium tabular-nums text-[#5c564e]">{rows.length}</span>
                     {confirming ? (
                       <>
